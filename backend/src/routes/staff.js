@@ -5,7 +5,7 @@ import { ah, bad, notFound, conflict, audit, r2 } from '../utils.js';
 import { auth, subscriptionGuard, requirePerm, validate } from '../middleware.js';
 import { placeOrder, cancelOrderItem, setItemStatus, sessionSnapshot, refreshOrderStatus } from '../services/orders.js';
 import { generateBill, updateBillAdjustments, reopenBill, recordManualPayment, computeTotals } from '../services/billing.js';
-import { createOnlinePayment, syncPendingPayments } from '../services/payments.js';
+import { createOnlinePayment, syncPendingPayments, buildUpiUri } from '../services/payments.js';
 import { billPdf } from '../services/pdf.js';
 import { loadMenu } from './public.js';
 
@@ -19,7 +19,7 @@ r.get('/menu', ah(async (req, res) => res.json(await loadMenu(req.user.hotelId))
 // Live floor map: every table with state, amount due and waiting minutes.
 r.get('/tables', requirePerm(...FLOOR), ah(async (req, res) => {
   const hotel = await one('SELECT * FROM hotels WHERE id=?', [req.user.hotelId]);
-  const rows = await q(`SELECT t.id,t.number,t.area,t.state,t.is_active,t.current_session_id sessionId,t.state_changed_at stateChangedAt, s.opened_at openedAt,
+  const rows = await q(`SELECT t.id,t.number,t.floor,t.area,t.state,t.is_active,t.current_session_id sessionId,t.state_changed_at stateChangedAt, s.opened_at openedAt,
       b.id billId,b.total,b.paid_amount paid,b.generated_at generatedAt,b.status billStatus,
       (SELECT COALESCE(SUM(oi.line_total),0) FROM order_items oi JOIN orders o ON o.id=oi.order_id WHERE o.session_id=t.current_session_id AND oi.status<>'CANCELLED') subtotal,
       (SELECT COUNT(*) FROM waiter_calls w WHERE w.table_id=t.id AND w.status='OPEN') openCalls
@@ -47,7 +47,10 @@ r.get('/tables/:id', requirePerm(...FLOOR), ah(async (req, res) => {
       .sort((a, b) => new Date(a.at) - new Date(b.at));
   }
   const hotel = await one('SELECT * FROM hotels WHERE id=?', [req.user.hotelId]);
-  res.json({ table: { id: t.id, number: t.number, area: t.area, state: t.state, qr_token: t.qr_token, slug: hotel.slug }, ...snap, preview: snap ? computeTotals(hotel, snap.subtotal) : null, timeline });
+  const preview = snap ? computeTotals(hotel, snap.subtotal) : null;
+  const due = snap?.bill && snap.bill.status === 'PENDING' ? r2(snap.bill.total - snap.bill.paid_amount) : preview?.total || 0;
+  const upiUri = due > 0 ? buildUpiUri(hotel, due, `${snap?.bill ? `Bill ${snap.bill.bill_number} ` : ''}Table ${t.number}`, snap?.bill?.bill_number || null) : null;
+  res.json({ table: { id: t.id, number: t.number, floor: t.floor, area: t.area, state: t.state, qr_token: t.qr_token, slug: hotel.slug }, ...snap, preview, upiUri, upiId: hotel.upi_id || null, timeline });
 }));
 
 // Staff order on behalf of a table (source = STAFF)
@@ -117,8 +120,25 @@ r.patch('/bills/:id', requirePerm('billing_payments'), validate(z.object({ disco
   ah(async (req, res) => res.json(await tx((conn, emit) => updateBillAdjustments(conn, emit, { hotelId: req.user.hotelId, billId: +req.params.id, discount: req.body.discount, tip: req.body.tip, user: req.user })))));
 r.post('/bills/:id/payments', requirePerm('billing_payments'), validate(z.object({ mode: z.enum(['CASH', 'ONLINE', 'CARD']), amount: z.number().positive(), received: z.number().positive().optional(), reference: z.string().max(100).optional() })),
   ah(async (req, res) => res.status(201).json(await tx((conn, emit) => recordManualPayment(conn, emit, { hotelId: req.user.hotelId, billId: +req.params.id, ...req.body, user: req.user })))));
-// Dynamic payment QR (payment link for the exact outstanding amount)
-r.post('/bills/:id/online-link', requirePerm('billing_payments'), ah(async (req, res) => res.json(await createOnlinePayment({ hotelId: req.user.hotelId, billId: +req.params.id, kind: 'LINK', user: req.user }))));
+// Dynamic payment QR (uses payment gateway link if configured, or falls back to hotel's direct UPI QR for exact amount)
+r.post('/bills/:id/online-link', requirePerm('billing_payments'), ah(async (req, res) => {
+  try {
+    const out = await createOnlinePayment({ hotelId: req.user.hotelId, billId: +req.params.id, kind: 'LINK', user: req.user });
+    const h = await one('SELECT name, upi_id, upi_name FROM hotels WHERE id=?', [req.user.hotelId]);
+    res.json({ ...out, upiId: h?.upi_id || null, upiUri: buildUpiUri(h, out.amount, `Bill ${out.billNumber}`, out.billNumber) });
+  } catch (e) {
+    if (e.code === 'ONLINE_NOT_AVAILABLE') {
+      const h = await one('SELECT * FROM hotels WHERE id=?', [req.user.hotelId]);
+      const b = await one("SELECT * FROM bills WHERE id=? AND hotel_id=? AND status='PENDING'", [+req.params.id, req.user.hotelId]);
+      if (h?.upi_id && b) {
+        const amount = r2(b.total - b.paid_amount);
+        const upiUri = buildUpiUri(h, amount, `Bill ${b.bill_number}`, b.bill_number);
+        return res.json({ url: upiUri, upiUri, upiId: h.upi_id, amount, billNumber: b.bill_number, directUpi: true });
+      }
+    }
+    throw e;
+  }
+}));
 r.post('/bills/:id/sync', requirePerm('billing_payments'), ah(async (req, res) => res.json(await syncPendingPayments(req.user.hotelId, +req.params.id))));
 r.post('/bills/:id/reopen', requirePerm(...MGR), validate(z.object({ reason: z.string().min(3).max(255) })),
   ah(async (req, res) => { await tx((conn, emit) => reopenBill(conn, emit, { hotelId: req.user.hotelId, billId: +req.params.id, user: req.user, reason: req.body.reason })); res.json({ ok: true }); }));
@@ -129,7 +149,7 @@ r.get('/bills/:id/pdf', requirePerm('billing_payments', 'floor_view'), ah(async 
   const s = await one('SELECT table_id FROM table_sessions WHERE id=?', [bill.session_id]);
   const table = await one('SELECT * FROM dining_tables WHERE id=?', [s.table_id]);
   const items = await q("SELECT oi.* FROM order_items oi JOIN orders o ON o.id=oi.order_id WHERE o.session_id=? AND oi.status<>'CANCELLED'", [bill.session_id]);
-  res.type('pdf'); billPdf({ hotel, table, bill, items, payments: await q('SELECT * FROM payments WHERE bill_id=?', [bill.id]) }, res);
+  res.type('pdf'); await billPdf({ hotel, table, bill, items, payments: await q('SELECT * FROM payments WHERE bill_id=?', [bill.id]) }, res);
 }));
 
 // ---- Manager actions ----
@@ -210,7 +230,7 @@ r.get('/counters', requirePerm(...FLOOR), ah(async (req, res) => {
   const split = await q(`SELECT mode, COALESCE(SUM(amount),0) amount FROM payments WHERE hotel_id=? AND status='SUCCESS' AND DATE(DATE_ADD(confirmed_at, INTERVAL ? MINUTE)) = DATE(DATE_ADD(UTC_TIMESTAMP(), INTERVAL ? MINUTE)) GROUP BY mode`, [req.user.hotelId, h.tz_offset_minutes, h.tz_offset_minutes]);
   const open = await one("SELECT SUM(state<>'AVAILABLE') open, COUNT(*) total FROM dining_tables WHERE hotel_id=? AND is_deleted=0 AND is_active=1", [req.user.hotelId]);
   const pend = await one("SELECT COALESCE(SUM(total-paid_amount),0) pending, COUNT(*) n FROM bills WHERE hotel_id=? AND status='PENDING'", [req.user.hotelId]);
-  const avg = await one("SELECT COALESCE(AVG(TIMESTAMPDIFF(MINUTE,opened_at,closed_at)),0) m FROM table_sessions WHERE hotel_id=? AND status='PAID_CLOSED' AND closed_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 7 DAY)", [req.user.hotelId]);
+  const avg = await one("SELECT COALESCE(AVG(GREATEST(0, TIMESTAMPDIFF(MINUTE,opened_at,closed_at))),0) m FROM table_sessions WHERE hotel_id=? AND status='PAID_CLOSED' AND closed_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 7 DAY)", [req.user.hotelId]);
   const refunds = await one('SELECT COALESCE(SUM(refund_amount),0) s FROM payments WHERE hotel_id=? AND refund_flag=1', [req.user.hotelId]);
   const by = m => split.find(s => s.mode === m)?.amount || 0;
   res.json({ todaySales: sales.sales, todayBills: sales.bills, cash: by('CASH'), online: by('ONLINE'), card: by('CARD'), openTables: +open.open || 0, totalTables: open.total, pendingAmount: pend.pending, pendingBills: pend.n, avgTurnoverMin: Math.round(avg.m), refundsToProcess: refunds.s });

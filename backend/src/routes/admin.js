@@ -11,21 +11,27 @@ r.use(auth, requireRole('SUPER_ADMIN'));
 const iso = d => d.toISOString().slice(0, 10);
 const addMonths = (from, m) => { const d = new Date(from); d.setUTCMonth(d.getUTCMonth() + m); return d; };
 
-r.get('/plans', ah(async (req, res) => res.json(await q('SELECT * FROM plans ORDER BY price_monthly'))));
+r.get('/plans', ah(async (req, res) => res.json(await q('SELECT p.*, (SELECT COUNT(*) FROM subscriptions s WHERE s.plan_id=p.id) hotels_count FROM plans p ORDER BY p.price_monthly'))));
 r.put('/plans/:id', validate(z.object({ max_tables: z.number().int().min(1), max_staff: z.number().int().min(1), online_payments: z.boolean(), multi_language: z.boolean(), reports: z.boolean(), price_monthly: z.number().min(0) })), ah(async (req, res) => {
   const b = req.body; await q('UPDATE plans SET max_tables=?,max_staff=?,online_payments=?,multi_language=?,reports=?,price_monthly=? WHERE id=?', [b.max_tables, b.max_staff, +b.online_payments, +b.multi_language, +b.reports, b.price_monthly, +req.params.id]); res.json({ ok: true });
 }));
 r.get('/hotels', ah(async (req, res) => {
-  const rows = await q(`SELECT h.id,h.name,h.slug,h.has_bar,h.brand_color,h.is_active,h.created_at,s.plan_id,p.name plan,s.start_date,s.end_date,s.status,s.grace_days,
+  const rows = await q(`SELECT h.id,h.name,h.slug,h.has_bar,h.upi_id,h.upi_name,h.bank_account_name,h.bank_name,h.bank_account_number,h.bank_ifsc,h.gateway_provider,h.brand_color,h.is_active,h.created_at,s.plan_id,p.name plan,p.price_monthly plan_price,p.max_tables,p.max_staff,s.start_date,s.end_date,s.status,s.grace_days,
       (SELECT COUNT(*) FROM dining_tables t WHERE t.hotel_id=h.id AND t.is_deleted=0) tables,
       (SELECT COALESCE(SUM(b.total),0) FROM bills b WHERE b.hotel_id=h.id AND b.status='PAID') revenue
     FROM hotels h LEFT JOIN subscriptions s ON s.hotel_id=h.id LEFT JOIN plans p ON p.id=s.plan_id ORDER BY h.id DESC`);
-  for (const h of rows) h.effectiveStatus = (await getHotelAccess(h.id)).status;
+  for (const h of rows) {
+    const acc = await getHotelAccess(h.id);
+    h.effectiveStatus = acc.status;
+    h.daysLeft = acc.daysLeft;
+  }
   res.json(rows);
 }));
 r.post('/hotels', validate(z.object({ name: z.string().min(1).max(150), slug: z.string().max(80).optional(), plan_id: z.number().int(), months: z.number().int().min(1).max(36).default(1),
   owner_name: z.string().min(1), owner_email: z.string().email(), owner_password: z.string().min(8), amount_paid: z.number().min(0).default(0), initial_tables: z.number().int().min(0).max(50).default(0),
-  has_bar: z.boolean().default(true), seed_bar_menu: z.boolean().default(false), table_area: z.string().min(1).max(50).default('Main Hall'), brand_color: z.string().regex(/^#[0-9a-fA-F]{6}$/).default('#EA580C') })), ah(async (req, res) => {
+  has_bar: z.boolean().default(true), seed_bar_menu: z.boolean().default(false), table_floor: z.string().min(1).max(40).default('Ground Floor'), table_area: z.string().min(1).max(50).default('Main Hall'),
+  upi_id: z.string().max(120).optional(), bank_account_name: z.string().max(120).optional(), bank_name: z.string().max(120).optional(), bank_account_number: z.string().max(40).optional(), bank_ifsc: z.string().max(20).optional(),
+  brand_color: z.string().regex(/^#[0-9a-fA-F]{6}$/).default('#EA580C') })), ah(async (req, res) => {
   const b = req.body; const slug = slugify(b.slug || b.name);
   if (!slug) throw bad('Invalid name');
   const out = await tx(async conn => {
@@ -33,10 +39,11 @@ r.post('/hotels', validate(z.object({ name: z.string().min(1).max(150), slug: z.
     const plan = await one('SELECT * FROM plans WHERE id=?', [b.plan_id], conn);
     if (!plan) throw bad('Invalid plan');
     if (b.initial_tables > plan.max_tables) throw bad(`Initial tables (${b.initial_tables}) exceeds ${plan.name} plan limit (${plan.max_tables})`);
-    const [h] = await conn.query('INSERT INTO hotels (name,slug,webhook_key,has_bar,brand_color) VALUES (?,?,?,?,?)', [b.name, slug, newToken(16), b.has_bar ? 1 : 0, b.brand_color]);
+    const [h] = await conn.query('INSERT INTO hotels (name,slug,webhook_key,has_bar,upi_id,upi_name,bank_account_name,bank_name,bank_account_number,bank_ifsc,brand_color) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
+      [b.name, slug, newToken(16), b.has_bar ? 1 : 0, b.upi_id?.trim() || null, b.bank_account_name?.trim() || b.name, b.bank_account_name?.trim() || null, b.bank_name?.trim() || null, b.bank_account_number?.trim() || null, b.bank_ifsc?.trim().toUpperCase() || null, b.brand_color]);
     await conn.query('INSERT INTO subscriptions (hotel_id,plan_id,start_date,end_date) VALUES (?,?,?,?)', [h.insertId, b.plan_id, iso(new Date()), iso(addMonths(new Date(), b.months))]);
     await conn.query('INSERT INTO users (hotel_id,name,email,password_hash,role) VALUES (?,?,?,?,?)', [h.insertId, b.owner_name, b.owner_email.toLowerCase(), await bcrypt.hash(b.owner_password, 10), 'OWNER']);
-    for (let i = 1; i <= b.initial_tables; i++) await conn.query('INSERT INTO dining_tables (hotel_id,number,area,qr_token) VALUES (?,?,?,?)', [h.insertId, String(i), b.table_area, newToken()]);
+    for (let i = 1; i <= b.initial_tables; i++) await conn.query('INSERT INTO dining_tables (hotel_id,number,floor,area,qr_token) VALUES (?,?,?,?,?)', [h.insertId, String(i), b.table_floor, b.table_area, newToken()]);
     if (b.has_bar && b.seed_bar_menu) {
       const [c] = await conn.query("INSERT INTO categories (hotel_id,name,name_mr,name_hi,station,sort_order) VALUES (?,'Bar & Drinks','बार आणि पेये','बार और पेय','BAR',0)", [h.insertId]);
       for (const [dn, dp] of [['Fresh Lime Soda', 80], ['Classic Mojito', 180], ['Craft Beer (Pint)', 240]]) {

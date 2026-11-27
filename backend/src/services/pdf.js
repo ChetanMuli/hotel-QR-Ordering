@@ -2,16 +2,20 @@ import PDFDocument from 'pdfkit';
 import QRCode from 'qrcode';
 import ExcelJS from 'exceljs';
 import { config } from '../config.js';
+import { buildUpiUri } from './payments.js';
 
 const money = n => 'Rs. ' + Number(n).toFixed(2);
-export function billPdf({ hotel, table, bill, items, payments }, res) {
-  const doc = new PDFDocument({ size: [300, 600 + items.length * 20], margin: 16 });
+export async function billPdf({ hotel, table, bill, items, payments }, res) {
+  const due = Math.max(0, +(bill.total - bill.paid_amount).toFixed(2));
+  const upiUri = bill.status !== 'PAID' && due > 0 ? buildUpiUri(hotel, due, `Bill ${bill.bill_number} Table ${table.number}`, bill.bill_number) : null;
+  const upiPng = upiUri ? await QRCode.toBuffer(upiUri, { width: 220, margin: 1 }) : null;
+  const doc = new PDFDocument({ size: [300, 620 + items.length * 20 + (upiPng ? 155 : 0)], margin: 16 });
   doc.pipe(res);
   doc.fontSize(14).text(hotel.name, { align: 'center' });
   doc.fontSize(8);
   if (hotel.address) doc.text(hotel.address, { align: 'center' });
   if (hotel.gstin) doc.text('GSTIN: ' + hotel.gstin, { align: 'center' });
-  doc.moveDown().text(`Bill: ${bill.bill_number}    Table: ${table.number}`).text('Date: ' + new Date(bill.generated_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }));
+  doc.moveDown().text(`Bill: ${bill.bill_number}    Table: ${table.number}${table.floor ? ` (${table.floor})` : ''}`).text('Date: ' + new Date(bill.generated_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }));
   doc.moveDown(0.5).text('------------------------------------------------');
   for (const i of items) {
     doc.text(`${i.qty} x ${i.name}`, { continued: true }).text(money(i.line_total), { align: 'right' });
@@ -27,6 +31,12 @@ export function billPdf({ hotel, table, bill, items, payments }, res) {
   doc.fontSize(11); row('TOTAL', bill.total); doc.fontSize(8);
   const ok = payments.filter(p => p.status === 'SUCCESS' && p.amount > 0);
   if (ok.length) { doc.moveDown(0.5).text('Payments:'); ok.forEach(p => row('  ' + p.mode, p.amount)); }
+  if (upiPng) {
+    doc.moveDown(0.7).fontSize(9).text(`Scan & Pay ${money(due)} via PhonePe / GPay / UPI`, { align: 'center' });
+    doc.image(upiPng, 95, doc.y + 4, { width: 110 });
+    doc.y += 118;
+    doc.fontSize(7).fillColor('#555').text(`UPI ID: ${hotel.upi_id}`, { align: 'center' }).fillColor('black').fontSize(8);
+  }
   doc.moveDown().text(bill.status === 'PAID' ? 'PAID - Thank you! Visit again.' : 'Payment pending', { align: 'center' });
   doc.end();
 }
@@ -47,7 +57,8 @@ export async function qrSheetPdf({ hotel, tables, baseUrl }, res) {
     doc.fillColor(hotel.brand_color || '#EA580C').fontSize(16).text(hotel.name, x + 10, y + 16, { width: cellW - 20, align: 'center' });
     doc.image(png, x + 28, y + 58, { width: cellW - 56 });
     doc.fillColor('#0F172A').fontSize(24).text('Table ' + t.number, x + 10, y + 292, { width: cellW - 20, align: 'center' });
-    if (t.area) doc.fontSize(11).fillColor('#475569').text(t.area, x + 10, y + 324, { width: cellW - 20, align: 'center' });
+    const loc = [t.floor, t.area].filter(Boolean).join(' · ');
+    if (loc) doc.fontSize(11).fillColor('#475569').text(loc, x + 10, y + 324, { width: cellW - 20, align: 'center' });
     doc.fontSize(10).fillColor('#64748B').text('Scan to order & pay', x + 10, y + 344, { width: cellW - 20, align: 'center' });
     n++;
   }

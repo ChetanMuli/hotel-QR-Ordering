@@ -10,11 +10,11 @@ export async function placeOrder(conn, emit, { hotelId, tableId, items, source =
     const s = await one('SELECT * FROM table_sessions WHERE id=? FOR UPDATE', [sessionId], conn);
     if (s.status !== 'OPEN') throw conflict('The bill has been generated for this table. Please ask the staff to reopen it to add more items.', 'ORDER_LOCKED');
   } else {
-    const [r] = await conn.query('INSERT INTO table_sessions (hotel_id,table_id,source) VALUES (?,?,?)', [hotelId, tableId, source]);
+    const [r] = await conn.query('INSERT INTO table_sessions (hotel_id,table_id,source,opened_at) VALUES (?,?,?,UTC_TIMESTAMP())', [hotelId, tableId, source]);
     sessionId = r.insertId;
     await conn.query("UPDATE dining_tables SET state='OCCUPIED', current_session_id=?, state_changed_at=UTC_TIMESTAMP() WHERE id=?", [sessionId, tableId]);
   }
-  const [o] = await conn.query('INSERT INTO orders (hotel_id,session_id,table_id,source,notes,created_by) VALUES (?,?,?,?,?,?)', [hotelId, sessionId, tableId, source, notes, userId]);
+  const [o] = await conn.query('INSERT INTO orders (hotel_id,session_id,table_id,source,notes,created_by,created_at) VALUES (?,?,?,?,?,?,UTC_TIMESTAMP())', [hotelId, sessionId, tableId, source, notes, userId]);
   const orderId = o.insertId;
   const lines = [];
   for (const it of items) {
@@ -30,7 +30,7 @@ export async function placeOrder(conn, emit, { hotelId, tableId, items, source =
     }
     const unit = r2(mi.price + opts.reduce((s, x) => s + x.price_delta, 0)); // price always computed on the server
     const total = r2(unit * it.qty);
-    await conn.query(`INSERT INTO order_items (hotel_id,order_id,menu_item_id,name,options_json,unit_price,qty,line_total,notes,station) VALUES (?,?,?,?,?,?,?,?,?,?)`,
+    await conn.query(`INSERT INTO order_items (hotel_id,order_id,menu_item_id,name,options_json,unit_price,qty,line_total,notes,station,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,UTC_TIMESTAMP())`,
       [hotelId, orderId, mi.id, mi.name, opts.length ? JSON.stringify(opts.map(x => ({ id: x.id, name: x.name, delta: x.price_delta }))) : null, unit, it.qty, total, it.notes || null, mi.station]);
     lines.push({ name: mi.name, qty: it.qty });
   }

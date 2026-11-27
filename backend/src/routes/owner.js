@@ -204,12 +204,13 @@ r.post('/menu/import', requirePerm('manage_menu'), validate(z.object({
 // ---------- Tables & QR ----------
 r.get('/tables', requirePerm('manage_tables_qr', 'floor_view'), ah(async (req, res) => {
   const hotel = await one('SELECT slug FROM hotels WHERE id=?', [H(req)]);
-  const t = await q('SELECT id,number,area,qr_token,state,is_active FROM dining_tables WHERE hotel_id=? AND is_deleted=0 ORDER BY LENGTH(number),number,area', [H(req)]);
+  const t = await q('SELECT id,number,floor,area,qr_token,state,is_active FROM dining_tables WHERE hotel_id=? AND is_deleted=0 ORDER BY LENGTH(number),number,floor,area', [H(req)]);
   res.json(t.map(x => ({ ...x, slug: hotel.slug, url: `${config.appUrl}/t/${hotel.slug}/${x.qr_token}` })));
 }));
-r.post('/tables', requirePerm('manage_tables_qr'), validate(z.object({ numbers: z.array(z.string().min(1).max(20)).min(1).max(100), area: z.string().min(1).max(50).default('Main Hall') })), ah(async (req, res) => {
+r.post('/tables', requirePerm('manage_tables_qr'), validate(z.object({ numbers: z.array(z.string().min(1).max(20)).min(1).max(100), floor: z.string().min(1).max(40).default('Ground Floor'), area: z.string().min(1).max(50).default('Main Hall') })), ah(async (req, res) => {
   const clean = [...new Set(req.body.numbers.map(n => n.trim()).filter(Boolean))];
   if (!clean.length) throw bad('Provide at least one valid table number');
+  const floor = req.body.floor.trim() || 'Ground Floor';
   const area = req.body.area.trim() || 'Main Hall';
   const access = await getHotelAccess(H(req));
   const cnt = (await one('SELECT COUNT(*) c FROM dining_tables WHERE hotel_id=? AND is_deleted=0', [H(req)])).c;
@@ -217,12 +218,12 @@ r.post('/tables', requirePerm('manage_tables_qr'), validate(z.object({ numbers: 
   await tx(async conn => {
     const existing = await q('SELECT number FROM dining_tables WHERE hotel_id=? AND is_deleted=0 AND number IN (?)', [H(req), clean], conn);
     if (existing.length) throw bad(`Table(s) already exist: ${existing.map(e => e.number).join(', ')}`);
-    for (const n of clean) await conn.query('INSERT INTO dining_tables (hotel_id,number,area,qr_token) VALUES (?,?,?,?)', [H(req), n, area, newToken()]);
-    await audit(conn, { hotelId: H(req), userId: req.user.id, action: 'TABLES_CREATED', entity: 'table', after: { numbers: clean, area } });
+    for (const n of clean) await conn.query('INSERT INTO dining_tables (hotel_id,number,floor,area,qr_token) VALUES (?,?,?,?,?)', [H(req), n, floor, area, newToken()]);
+    await audit(conn, { hotelId: H(req), userId: req.user.id, action: 'TABLES_CREATED', entity: 'table', after: { numbers: clean, floor, area } });
   });
   res.status(201).json({ ok: true, count: clean.length });
 }));
-r.patch('/tables/:id', requirePerm('manage_tables_qr'), validate(z.object({ is_active: z.boolean().optional(), number: z.string().min(1).max(20).optional(), area: z.string().min(1).max(50).optional() })), ah(async (req, res) => {
+r.patch('/tables/:id', requirePerm('manage_tables_qr'), validate(z.object({ is_active: z.boolean().optional(), number: z.string().min(1).max(20).optional(), floor: z.string().min(1).max(40).optional(), area: z.string().min(1).max(50).optional() })), ah(async (req, res) => {
   const t = await one('SELECT * FROM dining_tables WHERE id=? AND hotel_id=? AND is_deleted=0', [+req.params.id, H(req)]);
   if (!t) throw notFound();
   if (t.current_session_id && req.body.is_active === false) throw bad('Table has an active session');
@@ -233,6 +234,7 @@ r.patch('/tables/:id', requirePerm('manage_tables_qr'), validate(z.object({ is_a
     if (dup) throw bad(`Table ${num} already exists`);
     await q('UPDATE dining_tables SET number=? WHERE id=?', [num, t.id]);
   }
+  if (req.body.floor !== undefined) await q('UPDATE dining_tables SET floor=? WHERE id=?', [req.body.floor.trim() || 'Ground Floor', t.id]);
   if (req.body.area !== undefined) await q('UPDATE dining_tables SET area=? WHERE id=?', [req.body.area.trim() || 'Main Hall', t.id]);
   if (req.body.is_active !== undefined) await q('UPDATE dining_tables SET is_active=? WHERE id=?', [req.body.is_active ? 1 : 0, t.id]);
   res.json({ ok: true });
@@ -250,7 +252,7 @@ r.post('/tables/:id/regenerate-token', requirePerm('manage_tables_qr'), ah(async
 }));
 r.get('/tables-qr.pdf', requirePerm('manage_tables_qr'), ah(async (req, res) => {
   const hotel = await one('SELECT * FROM hotels WHERE id=?', [H(req)]);
-  const tables = await q('SELECT number,area,qr_token FROM dining_tables WHERE hotel_id=? AND is_deleted=0 AND is_active=1 ORDER BY area,LENGTH(number),number', [H(req)]);
+  const tables = await q('SELECT number,floor,area,qr_token FROM dining_tables WHERE hotel_id=? AND is_deleted=0 AND is_active=1 ORDER BY floor,area,LENGTH(number),number', [H(req)]);
   const reqOrigin = typeof req.query.origin === 'string' && config.corsOrigins.includes(req.query.origin) ? req.query.origin : config.appUrl;
   res.type('pdf'); await qrSheetPdf({ hotel, tables, baseUrl: reqOrigin }, res);
 }));
@@ -293,22 +295,40 @@ r.patch('/users/:id', requirePerm('manage_staff'), validate(z.object({
   res.json({ ok: true });
 }));
 
-// ---------- Settings (hotel row is always the token's hotel) ----------
-r.get('/settings', requirePerm('settings_access', 'manage_tables_qr', 'manage_menu', 'view_reports'), ah(async (req, res) => {
-  const h = await one('SELECT name,slug,gstin,address,phone,tax_percent,service_charge_percent,discount_limit_percent,pending_alert_minutes,tz_offset_minutes,brand_color,logo_url,bill_prefix,is_open,has_bar,gateway_provider,gateway_key_id,(gateway_secret_enc IS NOT NULL) has_secret,(gateway_webhook_secret_enc IS NOT NULL) has_webhook_secret,webhook_key FROM hotels WHERE id=?', [H(req)]);
+// ---------- Settings & Bank Payouts (hotel row is always the token's hotel) ----------
+r.get('/settings', requirePerm('settings_access', 'billing_payments', 'manage_tables_qr', 'manage_menu', 'view_reports'), ah(async (req, res) => {
+  const h = await one('SELECT name,slug,gstin,address,phone,tax_percent,service_charge_percent,discount_limit_percent,pending_alert_minutes,tz_offset_minutes,brand_color,logo_url,bill_prefix,is_open,has_bar,upi_id,upi_name,bank_account_name,bank_name,bank_account_number,bank_ifsc,gateway_provider,gateway_key_id,(gateway_secret_enc IS NOT NULL) has_secret,(gateway_webhook_secret_enc IS NOT NULL) has_webhook_secret,webhook_key FROM hotels WHERE id=?', [H(req)]);
   res.json({ ...h, webhookUrl: `<YOUR_API_URL>/api/webhooks/razorpay/${h.webhook_key}`, access: await getHotelAccess(H(req)) });
 }));
 r.put('/settings', OWN, validate(z.object({ name: z.string().min(1).max(150), gstin: z.string().max(20).nullish(), address: z.string().max(300).nullish(), phone: z.string().max(30).nullish(),
   tax_percent: z.number().min(0).max(40), service_charge_percent: z.number().min(0).max(30), discount_limit_percent: z.number().min(0).max(100), pending_alert_minutes: z.number().int().min(1).max(240),
-  brand_color: z.string().regex(/^#[0-9a-fA-F]{6}$/), logo_url: z.string().max(500).nullish().or(z.literal('')), bill_prefix: z.string().min(1).max(10), is_open: z.boolean(), has_bar: z.boolean().optional() })), ah(async (req, res) => {
+  brand_color: z.string().regex(/^#[0-9a-fA-F]{6}$/), logo_url: z.string().max(500).nullish().or(z.literal('')), bill_prefix: z.string().min(1).max(10), is_open: z.boolean(), has_bar: z.boolean().optional(),
+  upi_id: z.string().max(120).nullish(), upi_name: z.string().max(120).nullish() })), ah(async (req, res) => {
   const b = req.body;
-  await q('UPDATE hotels SET name=?,gstin=?,address=?,phone=?,tax_percent=?,service_charge_percent=?,discount_limit_percent=?,pending_alert_minutes=?,brand_color=?,logo_url=?,bill_prefix=?,is_open=?,has_bar=COALESCE(?,has_bar) WHERE id=?',
-    [b.name, b.gstin || null, b.address || null, b.phone || null, b.tax_percent, b.service_charge_percent, b.discount_limit_percent, b.pending_alert_minutes, b.brand_color, b.logo_url || null, b.bill_prefix, b.is_open ? 1 : 0, b.has_bar !== undefined ? (b.has_bar ? 1 : 0) : null, H(req)]);
+  await q('UPDATE hotels SET name=?,gstin=?,address=?,phone=?,tax_percent=?,service_charge_percent=?,discount_limit_percent=?,pending_alert_minutes=?,brand_color=?,logo_url=?,bill_prefix=?,is_open=?,has_bar=COALESCE(?,has_bar),upi_id=COALESCE(?,upi_id),upi_name=COALESCE(?,upi_name) WHERE id=?',
+    [b.name, b.gstin || null, b.address || null, b.phone || null, b.tax_percent, b.service_charge_percent, b.discount_limit_percent, b.pending_alert_minutes, b.brand_color, b.logo_url || null, b.bill_prefix, b.is_open ? 1 : 0, b.has_bar !== undefined ? (b.has_bar ? 1 : 0) : null, b.upi_id !== undefined ? (b.upi_id?.trim() || null) : null, b.upi_name !== undefined ? (b.upi_name?.trim() || null) : null, H(req)]);
   res.json({ ok: true });
 }));
-r.put('/gateway', OWN, validate(z.object({ provider: z.enum(['RAZORPAY', 'MOCK', 'NONE']), key_id: z.string().max(120).optional(), key_secret: z.string().max(200).optional(), webhook_secret: z.string().max(200).optional() })), ah(async (req, res) => {
+r.put('/bank', OWN, validate(z.object({
+  upi_id: z.string().max(120).nullish(),
+  upi_name: z.string().max(120).nullish(),
+  bank_account_name: z.string().max(120).nullish(),
+  bank_name: z.string().max(120).nullish(),
+  bank_account_number: z.string().max(40).nullish(),
+  bank_ifsc: z.string().max(20).nullish(),
+})), ah(async (req, res) => {
+  const b = req.body;
+  await q('UPDATE hotels SET upi_id=?,upi_name=?,bank_account_name=?,bank_name=?,bank_account_number=?,bank_ifsc=? WHERE id=?',
+    [b.upi_id?.trim() || null, b.upi_name?.trim() || null, b.bank_account_name?.trim() || null, b.bank_name?.trim() || null, b.bank_account_number?.trim() || null, b.bank_ifsc?.trim().toUpperCase() || null, H(req)]);
+  await tx(c => audit(c, { hotelId: H(req), userId: req.user.id, action: 'BANK_DETAILS_UPDATED', entity: 'hotel', entityId: H(req), after: { upi_id: b.upi_id || null, bank_name: b.bank_name || null, bank_ifsc: b.bank_ifsc || null } }));
+  res.json({ ok: true });
+}));
+r.put('/gateway', OWN, validate(z.object({ provider: z.enum(['RAZORPAY', 'MOCK', 'NONE']), key_id: z.string().max(120).optional(), key_secret: z.string().max(200).optional(), webhook_secret: z.string().max(200).optional(), upi_id: z.string().max(120).nullish(), upi_name: z.string().max(120).nullish() })), ah(async (req, res) => {
   const b = req.body;
   if (b.provider === 'MOCK' && config.isProd) throw bad('Mock gateway is disabled in production');
+  if (b.upi_id !== undefined || b.upi_name !== undefined) {
+    await q('UPDATE hotels SET upi_id=?, upi_name=? WHERE id=?', [b.upi_id?.trim() || null, b.upi_name?.trim() || null, H(req)]);
+  }
   if (b.provider === 'NONE') await q('UPDATE hotels SET gateway_provider=NULL WHERE id=?', [H(req)]);
   else {
     await q('UPDATE hotels SET gateway_provider=?, gateway_key_id=COALESCE(?,gateway_key_id), gateway_secret_enc=COALESCE(?,gateway_secret_enc), gateway_webhook_secret_enc=COALESCE(?,gateway_webhook_secret_enc) WHERE id=?',

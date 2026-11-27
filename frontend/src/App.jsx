@@ -8,7 +8,7 @@ import Login from './pages/Login.jsx';
 import Customer from './pages/Customer.jsx';
 import Kitchen from './pages/Kitchen.jsx';
 import { Manager, Cashier } from './pages/Floor.jsx';
-import Owner, { SectionPage, MenuAdmin, TablesAdmin, StaffAdmin, SettingsAdmin, Reports } from './pages/Owner.jsx';
+import Owner, { SectionPage, MenuAdmin, TablesAdmin, StaffAdmin, BankAdmin, SettingsAdmin, Reports } from './pages/Owner.jsx';
 import Super from './pages/Super.jsx';
 
 const HOME = { OWNER: '/manager', MANAGER: '/manager', WAITER: '/manager', CASHIER: '/manager', KITCHEN: '/kitchen', SUPER_ADMIN: '/super' };
@@ -25,6 +25,7 @@ function navLinksFor(user) {
   if (isOwner || p.manage_menu) links.push(['/menu', '🍽️ Menu & Import']);
   if (isOwner || p.manage_staff) links.push(['/staff', '👥 Staff & Roles']);
   if (isOwner || p.view_reports) links.push(['/reports', '📊 Reports & Export']);
+  if (isOwner || p.settings_access || p.billing_payments) links.push(['/bank', '🏦 Bank & UPI']);
   if (isOwner || p.settings_access) links.push(['/settings', '⚙️ Hotel Settings']);
   return links;
 }
@@ -37,10 +38,11 @@ const SUPER_LINKS = [
 ];
 
 const SUPER_HOTEL_LINKS = [
-  ['/super/hotel/menu', '🍽️ Menu & Import'],
-  ['/super/hotel/tables', '📱 Tables & QR'],
-  ['/super/hotel/staff', '👥 Staff & Permissions'],
   ['/super/hotel/floor', '🗺️ Floor & Billing'],
+  ['/super/hotel/tables', '📱 Floors, Tables & QR'],
+  ['/super/hotel/menu', '🍽️ Menu & Import'],
+  ['/super/hotel/bank', '🏦 Bank & UPI'],
+  ['/super/hotel/staff', '👥 Staff & Permissions'],
   ['/super/hotel/reports', '📊 Reports & Export'],
   ['/super/hotel/settings', '⚙️ Hotel Settings'],
 ];
@@ -59,7 +61,10 @@ function StaffLayout() {
 
   useEffect(() => {
     if (user?.role === 'SUPER_ADMIN' && accessToken) {
-      api('/api/admin/hotels').then(setSuperHotels).catch(() => {});
+      const fetchHotels = () => api('/api/admin/hotels').then(setSuperHotels).catch(() => {});
+      fetchHotels();
+      window.addEventListener('hotelqr:hotels-changed', fetchHotels);
+      return () => window.removeEventListener('hotelqr:hotels-changed', fetchHotels);
     }
   }, [user?.role, accessToken, loc.pathname]);
 
@@ -79,6 +84,8 @@ function StaffLayout() {
       beep(2);
       const msg = p.type === 'CASH'
         ? `Table ${p.tableNumber}: CASH payment requested!`
+        : p.type === 'UPI'
+        ? `Table ${p.tableNumber}: Guest paid via UPI${p.reference ? ` (Ref: ${p.reference})` : ''} — verify!`
         : p.type === 'BILL'
         ? `Table ${p.tableNumber}: Bill requested`
         : `Table ${p.tableNumber}: Waiter called`;
@@ -153,9 +160,9 @@ function StaffLayout() {
                 <button
                   key={c.id}
                   onClick={async () => { await api(`/api/staff/waiter-calls/${c.id}/resolve`, { method: 'POST' }); loadCalls(); }}
-                  className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition ${c.type === 'CASH' ? 'bg-free text-white' : c.type === 'BILL' ? 'bg-pend text-white' : 'bg-white border border-amber-300 text-ink'}`}
+                  className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition ${c.type === 'CASH' ? 'bg-free text-white' : c.type === 'UPI' ? 'bg-blue-600 text-white' : c.type === 'BILL' ? 'bg-pend text-white' : 'bg-white border border-amber-300 text-ink'}`}
                 >
-                  T{c.tableNumber}{c.tableArea ? ` (${c.tableArea})` : ''} · {c.type === 'CASH' ? '💵 Cash Pay' : c.type === 'BILL' ? '🧾 Bill' : '🙋 Waiter'} ✓
+                  T{c.tableNumber}{c.tableArea ? ` (${c.tableArea})` : ''} · {c.type === 'CASH' ? '💵 Cash Pay' : c.type === 'UPI' ? '📱 UPI Paid (Verify)' : c.type === 'BILL' ? '🧾 Bill' : '🙋 Waiter'} ✓
                 </button>
               ))}
             </div>
@@ -198,6 +205,7 @@ export default function App() {
           <Route path="/menu" element={<Guard roles={['OWNER']} perm={['manage_menu']}><SectionPage><MenuAdmin /></SectionPage></Guard>} />
           <Route path="/staff" element={<Guard roles={['OWNER']} perm={['manage_staff']}><SectionPage><StaffAdmin /></SectionPage></Guard>} />
           <Route path="/reports" element={<Guard roles={['OWNER']} perm={['view_reports']}><SectionPage><Reports /></SectionPage></Guard>} />
+          <Route path="/bank" element={<Guard roles={['OWNER']} perm={['settings_access', 'billing_payments']}><SectionPage><BankAdmin /></SectionPage></Guard>} />
           <Route path="/settings" element={<Guard roles={['OWNER']} perm={['settings_access']}><SectionPage><SettingsAdmin /></SectionPage></Guard>} />
           <Route path="/admin" element={<Guard roles={['OWNER', 'MANAGER', 'CASHIER']} perm={['manage_tables_qr', 'manage_menu', 'manage_staff', 'view_reports', 'settings_access']}><Owner /></Guard>} />
           <Route path="/super" element={<Guard roles={['SUPER_ADMIN']}><Super section="overview" /></Guard>} />
@@ -209,6 +217,7 @@ export default function App() {
           <Route path="/super/hotel/staff" element={<Guard roles={['SUPER_ADMIN']}><Super section="hotel-staff" /></Guard>} />
           <Route path="/super/hotel/floor" element={<Guard roles={['SUPER_ADMIN']}><Super section="hotel-floor" /></Guard>} />
           <Route path="/super/hotel/reports" element={<Guard roles={['SUPER_ADMIN']}><Super section="hotel-reports" /></Guard>} />
+          <Route path="/super/hotel/bank" element={<Guard roles={['SUPER_ADMIN']}><Super section="hotel-bank" /></Guard>} />
           <Route path="/super/hotel/settings" element={<Guard roles={['SUPER_ADMIN']}><Super section="hotel-settings" /></Guard>} />
         </Route>
         <Route path="*" element={<Navigate to={user ? (HOME[user.role] || '/login') : '/login'} replace />} />

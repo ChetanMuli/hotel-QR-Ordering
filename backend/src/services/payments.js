@@ -9,6 +9,15 @@ import { settle } from './billing.js';
 const paise = n => Math.round(n * 100);
 function creds(h) { return { keyId: h.gateway_key_id, secret: decrypt(h.gateway_secret_enc), webhookSecret: decrypt(h.gateway_webhook_secret_enc) }; }
 
+export function buildUpiUri(h, amount, note, tr = null) {
+  if (!h?.upi_id) return null;
+  const pn = encodeURIComponent(h.upi_name || h.name || 'Hotel');
+  const pa = encodeURIComponent(h.upi_id.trim());
+  const am = Number(amount || 0).toFixed(2);
+  const tn = encodeURIComponent(note || 'Restaurant Bill');
+  return `upi://pay?pa=${pa}&pn=${pn}&am=${am}&cu=INR&tn=${tn}${tr ? `&tr=${encodeURIComponent(tr)}` : ''}`;
+}
+
 const razorpay = {
   async call(h, method, path, body) {
     const c = creds(h);

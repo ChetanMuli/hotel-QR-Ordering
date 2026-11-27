@@ -42,6 +42,7 @@ export function Manager() {
   const perms = user?.permissions || {};
   const [open, setOpen] = useState(null);
   const [view, setView] = useState('floor');
+  const [floor, setFloor] = useState('ALL');
   const [area, setArea] = useState('ALL');
   const [audit, setAudit] = useState([]);
   const [staffAct, setStaffAct] = useState([]);
@@ -52,9 +53,12 @@ export function Manager() {
   }, [view]);
 
   const C = counters || {};
-  const areas = ['ALL', ...new Set(tables.map(t => t.area || 'Main Hall'))];
-  const filteredTables = tables.filter(t => area === 'ALL' || (t.area || 'Main Hall') === area);
-  const grouped = areas.filter(a => a !== 'ALL' && (area === 'ALL' || a === area)).map(a => [a, filteredTables.filter(t => (t.area || 'Main Hall') === a)]);
+  const floors = ['ALL', ...new Set(tables.map(t => t.floor || 'Ground Floor'))];
+  const floorFiltered = tables.filter(t => floor === 'ALL' || (t.floor || 'Ground Floor') === floor);
+  const areas = ['ALL', ...new Set(floorFiltered.map(t => t.area || 'Main Hall'))];
+  const filteredTables = floorFiltered.filter(t => area === 'ALL' || (t.area || 'Main Hall') === area);
+  const groupKeys = [...new Set(filteredTables.map(t => `${t.floor || 'Ground Floor'} · ${t.area || 'Main Hall'}`))];
+  const grouped = groupKeys.map(k => [k, filteredTables.filter(t => `${t.floor || 'Ground Floor'} · ${t.area || 'Main Hall'}` === k)]);
 
   const tabs = [
     ['floor', 'Floor map'],
@@ -67,14 +71,12 @@ export function Manager() {
     <div>
       {offline && <Offline />}
       <div className="p-3 md:p-5 space-y-4">
-        <div className="grid grid-cols-2 lg:grid-cols-4 xl:grid-cols-6 gap-3">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
           {[
             ['Today sales', money(C.todaySales)],
             ['Cash / Online', `${money(C.cash)} / ${money(C.online + C.card)}`],
             ['Open tables', `${C.openTables ?? 0}/${C.totalTables ?? 0}`],
             ['Pending amount', money(C.pendingAmount), C.pendingBills > 0],
-            ['Avg table time', `${C.avgTurnoverMin ?? 0} min`],
-            ['Refunds to process', money(C.refundsToProcess), C.refundsToProcess > 0],
           ].map(([l, v, warn]) => (
             <div key={l} className={`card ${warn ? 'ring-2 ring-pend' : ''}`}>
               <div className="text-xs text-slate-500">{l}</div>
@@ -89,22 +91,40 @@ export function Manager() {
               <button key={k} className={`btn ${view === k ? 'btn-primary' : 'btn-ghost'}`} onClick={() => setView(k)}>{l}</button>
             ))}
           </div>
-          {(perms.manage_tables_qr || perms.view_reports) && (
-            <div className="flex gap-2">
-              {perms.manage_tables_qr && <Link to="/tables" className="btn btn-ghost text-xs">+ Tables &amp; QR</Link>}
-              {perms.view_reports && <Link to="/reports" className="btn btn-ghost text-xs">📊 Reports</Link>}
+          {(perms.manage_tables_qr || perms.view_reports || perms.settings_access || user?.role === 'SUPER_ADMIN') && (
+            <div className="flex flex-wrap gap-2">
+              {(perms.manage_tables_qr || user?.role === 'SUPER_ADMIN') && (
+                <Link to={user?.role === 'SUPER_ADMIN' ? '/super/hotel/tables' : '/tables'} className="btn btn-ghost text-xs">🏢 + Add Floor / Tables</Link>
+              )}
+              {(perms.settings_access || perms.billing_payments || user?.role === 'SUPER_ADMIN') && (
+                <Link to={user?.role === 'SUPER_ADMIN' ? '/super/hotel/bank' : '/bank'} className="btn btn-ghost text-xs">🏦 Bank &amp; UPI</Link>
+              )}
+              {(perms.view_reports || user?.role === 'SUPER_ADMIN') && (
+                <Link to={user?.role === 'SUPER_ADMIN' ? '/super/hotel/reports' : '/reports'} className="btn btn-ghost text-xs">📊 Reports</Link>
+              )}
             </div>
           )}
         </div>
 
         {view === 'floor' && <>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex gap-2 overflow-x-auto pb-1">
-              {areas.map(a => (
-                <button key={a} className={`px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap border ${area === a ? 'bg-ink text-white border-ink' : 'bg-white border-slate-200'}`} onClick={() => setArea(a)}>
-                  {a === 'ALL' ? `All Areas (${tables.length})` : a}
-                </button>
-              ))}
+            <div className="space-y-1.5">
+              {tables.length > 0 && (
+                <div className="flex gap-1.5 overflow-x-auto pb-0.5">
+                  {floors.map(fl => (
+                    <button key={fl} className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap border ${floor === fl ? 'bg-brand text-white border-brand' : 'bg-white border-slate-200'}`} onClick={() => { setFloor(fl); setArea('ALL'); }}>
+                      {fl === 'ALL' ? `🏢 All Floors (${tables.length})` : `🏢 ${fl}`}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <div className="flex gap-1.5 overflow-x-auto pb-0.5">
+                {areas.map(a => (
+                  <button key={a} className={`px-3 py-1 rounded-full text-xs font-semibold whitespace-nowrap border ${area === a ? 'bg-ink text-white border-ink' : 'bg-white border-slate-200'}`} onClick={() => setArea(a)}>
+                    {a === 'ALL' ? `All Areas (${floorFiltered.length})` : a}
+                  </button>
+                ))}
+              </div>
             </div>
             <div className="flex gap-3 text-xs flex-wrap">
               {[['AVAILABLE', 'Free'], ['OCCUPIED', 'Occupied'], ['BILL_PENDING', 'Bill pending'], ['DISABLED', 'Disabled']].map(([k, l]) => (
@@ -194,7 +214,8 @@ function Tile({ t, onClick }) {
     <button onClick={onClick} disabled={t.state === 'DISABLED'} className={`rounded-2xl p-3 text-left shadow-card min-h-[116px] relative ${STATE_STYLE[t.state]} ${t.alert ? 'ring-4 ring-red-300 animate-pulse' : ''}`}>
       {t.openCalls > 0 && <span className="absolute top-2 right-2 text-lg">🔔</span>}
       <div className="font-heading text-2xl font-bold">T{t.number}</div>
-      <div className="text-[11px] opacity-85">{t.area || 'Main Hall'} · {t.state.replace('_', ' ')}</div>
+      <div className="text-[11px] opacity-85">{t.floor || 'Ground Floor'} · {t.area || 'Main Hall'}</div>
+      <div className="text-[10px] opacity-80">{t.state.replace('_', ' ')}</div>
       {t.sessionId && <div className="mt-2 font-semibold">{money(t.amountDue)}</div>}
       {t.waitingMinutes != null && <div className="text-xs">waiting {t.waitingMinutes} min</div>}
     </button>
@@ -204,25 +225,40 @@ function Tile({ t, onClick }) {
 export function Cashier() {
   const { tables, counters, offline, load } = useFloor();
   const [open, setOpen] = useState(null);
+  const [bankInfo, setBankInfo] = useState(null);
+  useEffect(() => { api('/api/owner/settings').then(setBankInfo).catch(() => {}); }, []);
+
   return (
     <div>
       {offline && <Offline />}
       <div className="p-3 md:p-5 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h1 className="font-heading text-xl font-semibold">Billing · pending {money(counters?.pendingAmount)} · today {money(counters?.todaySales)}</h1>
-          <div className="flex gap-2">
-            <Link to="/tables" className="btn btn-ghost text-xs">📱 Tables &amp; QR</Link>
+          <div className="flex flex-wrap gap-2">
+            <Link to="/bank" className="btn btn-ghost text-xs">🏦 Bank &amp; UPI</Link>
+            <Link to="/tables" className="btn btn-ghost text-xs">🏢 Floors &amp; Tables</Link>
             <Link to="/reports" className="btn btn-ghost text-xs">📊 Reports</Link>
           </div>
         </div>
+        {bankInfo && (
+          <div className={`rounded-xl border px-3.5 py-2 text-xs flex flex-wrap items-center justify-between gap-2 ${bankInfo.upi_id ? 'bg-emerald-50 border-emerald-200 text-emerald-900' : 'bg-amber-50 border-amber-200 text-amber-900'}`}>
+            <div>
+              <b>🏦 Settlement Account:</b>{' '}
+              {bankInfo.upi_id
+                ? <>UPI <b>{bankInfo.upi_id}</b>{bankInfo.bank_name ? ` · ${bankInfo.bank_name}${bankInfo.bank_account_number ? ` (••••${bankInfo.bank_account_number.slice(-4)})` : ''}` : ''}</>
+                : 'No Hotel UPI ID / Bank configured yet — online bill QR payments need UPI ID.'}
+            </div>
+            <Link to="/bank" className="font-semibold underline">Configure Bank / UPI →</Link>
+          </div>
+        )}
         <div className="card overflow-x-auto">
           <table className="w-full zebra">
-            <thead><tr><th className="th">Table</th><th className="th">Area</th><th className="th">Status</th><th className="th">Running total</th><th className="th">Due</th><th className="th">Waiting</th><th /></tr></thead>
+            <thead><tr><th className="th">Table</th><th className="th">Floor &amp; Area</th><th className="th">Status</th><th className="th">Running total</th><th className="th">Due</th><th className="th">Waiting</th><th /></tr></thead>
             <tbody>
               {tables.filter(t => t.state !== 'DISABLED').map(t => (
                 <tr key={t.id}>
                   <td className="td font-semibold">T{t.number}</td>
-                  <td className="td text-xs text-slate-500">{t.area || 'Main Hall'}</td>
+                  <td className="td text-xs text-slate-500">{t.floor || 'Ground Floor'} · {t.area || 'Main Hall'}</td>
                   <td className="td"><span className={`px-2 py-0.5 rounded-full text-xs ${STATE_STYLE[t.state]}`}>{t.state.replace('_', ' ')}</span></td>
                   <td className="td">{t.sessionId ? money(t.running) : '—'}</td>
                   <td className="td">{t.sessionId ? money(t.amountDue) : '—'}</td>
@@ -286,7 +322,7 @@ export function TableDrawer({ tableId, onClose }) {
   const guestUrl = d.table.qr_token ? `${window.location.origin}/t/${d.table.slug}/${d.table.qr_token}` : null;
 
   return (
-    <Modal title={`Table ${d.table.number} · ${d.table.area || 'Main Hall'} · ${d.table.state.replace('_', ' ')}`} onClose={onClose} wide>
+    <Modal title={`Table ${d.table.number} · ${d.table.floor || 'Ground Floor'} · ${d.table.area || 'Main Hall'} · ${d.table.state.replace('_', ' ')}`} onClose={onClose} wide>
       {guestUrl && (
         <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-50 rounded-xl px-3 py-2 mb-3 text-xs">
           <span className="text-slate-500 truncate">Customer QR URL: <b className="text-ink">/t/{d.table.slug}/{d.table.qr_token.slice(0, 10)}…</b></span>
@@ -389,11 +425,12 @@ export function TableDrawer({ tableId, onClose }) {
                   </div>
                   {mode === 'CASH' && +recv > +amt && <p className="text-sm text-free mb-2">Change: {money(+recv - +amt)}</p>}
                   <button className="btn btn-green w-full" disabled={busy || !+amt || (mode !== 'CASH' && !ref)} onClick={pay}>Confirm payment</button>
-                  <button className="btn btn-ghost w-full mt-2" disabled={busy} onClick={showQr}>Show payment QR (exact amount)</button>
+                  <button className="btn btn-ghost w-full mt-2" disabled={busy} onClick={showQr}>Show payment QR (exact {money(balance)})</button>
                   {qr && (
-                    <div className="text-center mt-3">
-                      <img src={qr.img} alt="pay" className="mx-auto" />
-                      <p className="text-xs text-slate-500 break-all">{money(qr.amount)} · confirms automatically</p>
+                    <div className="text-center mt-3 p-3 rounded-xl bg-slate-50">
+                      <img src={qr.img} alt="pay" className="mx-auto rounded-xl border bg-white p-1" />
+                      <p className="text-xs text-slate-600 mt-1.5 font-medium">{money(qr.amount)} {qr.upiId ? `→ ${qr.upiId}` : ''}</p>
+                      <p className="text-[11px] text-slate-500">{qr.directUpi ? 'Customer scans with PhonePe / GPay / UPI, then confirm Online above.' : 'Confirms automatically on webhook'}</p>
                       {qr.url.includes('/mock-pay/') && (
                         <button className="btn btn-ghost mt-2" onClick={() => run(() => P('/api/dev/mock-pay', { providerOrderId: qr.providerOrderId }), 'DEV: simulated')}>
                           Simulate payment (dev)

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
+import QRCode from 'qrcode';
 import { api, openFile, money, errMsg } from '../api.js';
 import { useSocket } from '../socket.js';
 import { Modal, VegDot } from '../ui.jsx';
@@ -43,6 +44,9 @@ export default function Customer() {
   const [busy, setBusy] = useState(false);
   const [thanks, setThanks] = useState(null);
   const [mockPay, setMockPay] = useState(null);
+  const [upiQr, setUpiQr] = useState('');
+  const [upiRef, setUpiRef] = useState('');
+  const [upiNotified, setUpiNotified] = useState(false);
   const lastSess = useRef(null);
   const gt = data?.guestToken;
   const flash = m => { setToast(m); setTimeout(() => setToast(''), 3500); };
@@ -198,6 +202,16 @@ export default function Customer() {
     } catch (e) { flash(errMsg(e)); } finally { setBusy(false); }
   };
 
+  const notifyUpiPaid = async () => {
+    setBusy(true);
+    try {
+      await api('/api/guest/upi-notify', { method: 'POST', token: gt, body: { tip, reference: upiRef.trim() || undefined } });
+      setUpiNotified(true);
+      flash('UPI payment alert sent to cashier ✓');
+      await load();
+    } catch (e) { flash(errMsg(e)); } finally { setBusy(false); }
+  };
+
   const pay = async () => {
     setBusy(true);
     try {
@@ -227,11 +241,30 @@ export default function Customer() {
     } catch (e) { flash(errMsg(e)); } finally { setBusy(false); }
   };
 
+  const billDisplayTotal = sess ? (sess.billGenerated ? sess.amountDue : +(sess.amountDue + tip).toFixed(2)) : 0;
+  const liveUpiParams = useMemo(() => {
+    if (!data?.hotel?.upiId || billDisplayTotal <= 0) return null;
+    const amt = Number(billDisplayTotal).toFixed(2);
+    const pn = data.hotel.upiName || data.hotel.name || 'Hotel';
+    const tn = `${data.hotel.name} Table ${data.table.number}`;
+    const q = new URLSearchParams({ pa: data.hotel.upiId, pn, am: amt, cu: 'INR', tn });
+    if (sess?.billNumber) q.set('tr', sess.billNumber);
+    return q.toString();
+  }, [data?.hotel?.upiId, data?.hotel?.upiName, data?.hotel?.name, data?.table?.number, billDisplayTotal, sess?.billNumber]);
+
+  const upiPayUri = liveUpiParams ? `upi://pay?${liveUpiParams}` : (sess?.upiUri || '');
+  useEffect(() => {
+    if (!upiPayUri) { setUpiQr(''); return; }
+    let ok = true;
+    QRCode.toDataURL(upiPayUri, { width: 280, margin: 1, color: { dark: '#0F172A', light: '#FFFFFF' } })
+      .then(url => { if (ok) setUpiQr(url); })
+      .catch(() => { if (ok) setUpiQr(''); });
+    return () => { ok = false; };
+  }, [upiPayUri]);
+
   if (err) return <div className="min-h-screen grid place-items-center p-6 text-center"><div><div className="text-5xl mb-3">🍽️</div><p className="font-medium">{err}</p></div></div>;
   if (!data) return <div className="min-h-screen grid place-items-center text-slate-400">Loading menu…</div>;
   if (thanks) return <Thanks t={t} data={data} thanks={thanks} gt={gt} onNew={() => { setThanks(null); setTab('menu'); lastSess.current = null; load(); }} />;
-
-  const billDisplayTotal = sess ? (sess.billGenerated ? sess.amountDue : +(sess.amountDue + tip).toFixed(2)) : 0;
 
   return (
     <div className="min-h-screen pb-36 max-w-xl mx-auto bg-soft">
@@ -241,8 +274,9 @@ export default function Customer() {
           : <div className="w-10 h-10 rounded-xl bg-brand text-white grid place-items-center font-bold">{data.hotel.name[0]}</div>}
         <div className="flex-1 min-w-0">
           <div className="font-heading font-semibold truncate">{data.hotel.name}</div>
-          <div className="flex items-center gap-1.5 text-xs text-slate-500">
+          <div className="flex items-center gap-1.5 text-xs text-slate-500 flex-wrap">
             <span className="font-medium text-ink">{t.table} {data.table.number}</span>
+            {data.table.floor && <span className="px-1.5 py-0.5 rounded bg-orange-50 text-brand text-[10px] font-medium">{data.table.floor}</span>}
             {data.table.area && <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px]">{data.table.area}</span>}
           </div>
         </div>
@@ -610,9 +644,71 @@ export default function Customer() {
                   ✓ {t.cashDone}
                 </div>
               )}
+              {upiNotified && (
+                <div className="rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 p-3 text-sm font-medium">
+                  ✓ UPI payment notification sent to cashier! Staff will verify &amp; settle your bill.
+                </div>
+              )}
+
+              {billDisplayTotal > 0 && upiPayUri && (
+                <div className="card space-y-3 border-emerald-200 bg-gradient-to-b from-emerald-50/60 to-white">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <div className="text-xs font-semibold text-emerald-800 uppercase tracking-wide">Instant UPI Pay · Exact Amount</div>
+                      <div className="text-xs text-slate-600">Goes directly to <b>{data.hotel.upiName || data.hotel.name}</b> ({data.hotel.upiId})</div>
+                    </div>
+                    <div className="font-heading text-xl font-bold text-emerald-700">{money(billDisplayTotal)}</div>
+                  </div>
+
+                  {upiQr && (
+                    <div className="flex flex-col items-center bg-white rounded-2xl border p-3 shadow-sm">
+                      <img src={upiQr} alt="Bill UPI QR" className="w-44 h-44" />
+                      <div className="text-[11px] text-slate-500 mt-1">Scan with PhonePe, GPay, Paytm or BHIM · Exact ₹{Number(billDisplayTotal).toFixed(2)}</div>
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-3 gap-2">
+                    <a
+                      href={`phonepe://pay?${liveUpiParams}`}
+                      className="btn !min-h-[42px] text-xs font-semibold text-white bg-[#5f259f] hover:opacity-95 text-center"
+                    >
+                      PhonePe
+                    </a>
+                    <a
+                      href={`tez://upi/pay?${liveUpiParams}`}
+                      className="btn !min-h-[42px] text-xs font-semibold text-white bg-[#1a73e8] hover:opacity-95 text-center"
+                    >
+                      Google Pay
+                    </a>
+                    <a
+                      href={upiPayUri}
+                      className="btn !min-h-[42px] text-xs font-semibold text-white bg-emerald-600 hover:opacity-95 text-center"
+                    >
+                      Paytm / UPI
+                    </a>
+                  </div>
+
+                  <div className="flex gap-2 items-center pt-1 border-t border-emerald-100">
+                    <input
+                      className="input !min-h-[38px] text-xs flex-1 !bg-white"
+                      placeholder="Optional UTR / Last 4 digits"
+                      value={upiRef}
+                      onChange={e => setUpiRef(e.target.value)}
+                    />
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={notifyUpiPaid}
+                      className="btn btn-green !min-h-[38px] !py-1.5 !px-3 text-xs whitespace-nowrap"
+                    >
+                      ✓ I Paid via UPI
+                    </button>
+                  </div>
+                </div>
+              )}
 
               <div className="card space-y-2">
-                <div className="text-xs font-semibold text-slate-500 uppercase tracking-wide">Choose Payment Option</div>
+                <div className="text-xs font-semibold text-slate-500 uppercase tracking-wide">Other Payment Options</div>
                 <div className="grid grid-cols-2 gap-2">
                   {data.onlinePayments && (
                     <button

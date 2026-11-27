@@ -4,12 +4,12 @@ import { pool, q, one } from './db.js';
 import { migrate } from './migrate.js';
 import { newToken } from './utils.js';
 
-async function seedHotelData({ name, slug, gstin, address, brandColor = '#EA580C', planName = 'Pro', hasBar = true, ownerName, ownerEmail, pin = '1234', tables, menu }) {
+async function seedHotelData({ name, slug, gstin, address, brandColor = '#EA580C', planName = 'Pro', hasBar = true, upiId, ownerName, ownerEmail, pin = '1234', tables, menu }) {
   if (await one('SELECT id FROM hotels WHERE slug=?', [slug])) return null;
   const plan = await one('SELECT id FROM plans WHERE name=?', [planName]);
   const [h] = await pool.query(
-    'INSERT INTO hotels (name,slug,gstin,address,brand_color,tax_percent,webhook_key,gateway_provider,has_bar) VALUES (?,?,?,?,?,5,?,?,?)',
-    [name, slug, gstin, address, brandColor, newToken(16), config.isProd ? null : 'MOCK', hasBar ? 1 : 0]
+    'INSERT INTO hotels (name,slug,gstin,address,brand_color,tax_percent,webhook_key,gateway_provider,has_bar,upi_id,upi_name,bank_account_name,bank_name,bank_account_number,bank_ifsc) VALUES (?,?,?,?,?,5,?,?,?,?,?,?,?,?,?)',
+    [name, slug, gstin, address, brandColor, newToken(16), config.isProd ? null : 'MOCK', hasBar ? 1 : 0, upiId || null, name, name, 'HDFC Bank', '50200019283746', 'HDFC0001234']
   );
   const hid = h.insertId;
   await q('INSERT INTO subscriptions (hotel_id,plan_id,start_date,end_date) VALUES (?,?,CURDATE(),DATE_ADD(CURDATE(), INTERVAL 1 YEAR))', [hid, plan.id]);
@@ -20,8 +20,9 @@ async function seedHotelData({ name, slug, gstin, address, brandColor = '#EA580C
     await q('INSERT INTO users (hotel_id,name,email,password_hash,pin_hash,role) VALUES (?,?,?,?,?,?)',
       [hid, `${uname} (${name.split(' ')[0]})`, `${role.toLowerCase()}@${prefix}`, pw, pinH, role]);
   }
-  for (const [num, area] of tables) {
-    await q('INSERT INTO dining_tables (hotel_id,number,area,qr_token) VALUES (?,?,?,?)', [hid, String(num), area, newToken()]);
+  for (const t of tables) {
+    const [num, area, floor = 'Ground Floor'] = t;
+    await q('INSERT INTO dining_tables (hotel_id,number,floor,area,qr_token) VALUES (?,?,?,?,?)', [hid, String(num), floor, area, newToken()]);
   }
   let so = 0;
   for (const [cn, mr, hi, station, items] of menu) {
@@ -64,10 +65,11 @@ export async function seed({ demo = true } = {}) {
     brandColor: '#EA580C',
     planName: 'Pro',
     hasBar: true,
+    upiId: 'demohotel@okaxis',
     ownerName: 'Owner Demo',
     ownerEmail: 'owner@demo.local',
     pin: '1234',
-    tables: [['1', 'Main Hall'], ['2', 'Main Hall'], ['3', 'Main Hall'], ['4', 'AC Hall'], ['5', 'AC Hall'], ['6', 'Garden'], ['7', 'Garden'], ['8', 'Bar Lounge']],
+    tables: [['1', 'Main Hall', 'Ground Floor'], ['2', 'Main Hall', 'Ground Floor'], ['3', 'Main Hall', 'Ground Floor'], ['4', 'AC Hall', '1st Floor'], ['5', 'AC Hall', '1st Floor'], ['6', 'Garden', 'Ground Floor'], ['7', 'Garden', 'Ground Floor'], ['8', 'Bar Lounge', '2nd Floor']],
     menu: [
       ['Starters', 'स्टार्टर्स', 'स्टार्टर्स', 'KITCHEN', [
         ['Paneer Tikka', 'पनीर टिक्का', 'पनीर टिक्का', 220, 1, halfFull(-60), { best: true, spice: 'Medium', img: '/dishes/paneer-tikka.svg' }],
@@ -106,10 +108,11 @@ export async function seed({ demo = true } = {}) {
     brandColor: '#D97706',
     planName: 'Pro',
     hasBar: true,
+    upiId: 'sahyadribar@okicici',
     ownerName: 'Rajesh Deshmukh',
     ownerEmail: 'owner@sahyadri.local',
     pin: '2222',
-    tables: [['AC-1', 'AC Hall'], ['AC-2', 'AC Hall'], ['G-1', 'Garden'], ['G-2', 'Garden'], ['G-3', 'Garden'], ['B-1', 'Bar Lounge'], ['B-2', 'Bar Lounge'], ['R-1', 'Rooftop']],
+    tables: [['AC-1', 'AC Hall', '1st Floor'], ['AC-2', 'AC Hall', '1st Floor'], ['G-1', 'Garden', 'Ground Floor'], ['G-2', 'Garden', 'Ground Floor'], ['G-3', 'Garden', 'Ground Floor'], ['B-1', 'Bar Lounge', '2nd Floor'], ['B-2', 'Bar Lounge', '2nd Floor'], ['R-1', 'Rooftop', 'Rooftop']],
     menu: [
       ['Maharashtrian Starters', 'मराठमोळे स्टार्टर्स', 'महाराष्ट्रीयन स्टार्टर्स', 'KITCHEN', [
         ['Kothimbir Vadi', 'कोथिंबीर वडी', 'कोथिंबीर वड़ी', 140, 1, [], { img: '/dishes/veg-manchurian.svg' }],
@@ -139,10 +142,11 @@ export async function seed({ demo = true } = {}) {
     brandColor: '#059669',
     planName: 'Basic',
     hasBar: false,
+    upiId: 'royalspice@okhdfcbank',
     ownerName: 'Ananya Joshi',
     ownerEmail: 'owner@royalspice.local',
     pin: '3333',
-    tables: [['1', 'AC Family'], ['2', 'AC Family'], ['3', 'AC Family'], ['4', 'Non-AC'], ['5', 'Non-AC'], ['6', 'Garden']],
+    tables: [['1', 'AC Family', '1st Floor'], ['2', 'AC Family', '1st Floor'], ['3', 'AC Family', '1st Floor'], ['4', 'Non-AC', 'Ground Floor'], ['5', 'Non-AC', 'Ground Floor'], ['6', 'Garden', 'Ground Floor']],
     menu: [
       ['Veg Starters', 'व्हेज स्टार्टर्स', 'वेज स्टार्टर्स', 'KITCHEN', [
         ['Hara Bhara Kabab', 'हरा भरा कबाब', 'हरा भरा कबाब', 190, 1, halfFull(-60, false), { best: true, img: '/dishes/paneer-tikka.svg' }],
@@ -169,10 +173,11 @@ export async function seed({ demo = true } = {}) {
     brandColor: '#2563EB',
     planName: 'Premium',
     hasBar: true,
+    upiId: 'coastalbay@oksbi',
     ownerName: 'Vikram Naik',
     ownerEmail: 'owner@coastalbay.local',
     pin: '4444',
-    tables: [['S1', 'Sea Deck'], ['S2', 'Sea Deck'], ['A1', 'AC Lounge'], ['A2', 'AC Lounge'], ['B1', 'Bar Counter'], ['B2', 'Bar Counter']],
+    tables: [['S1', 'Sea Deck', 'Ground Floor'], ['S2', 'Sea Deck', 'Ground Floor'], ['A1', 'AC Lounge', '1st Floor'], ['A2', 'AC Lounge', '1st Floor'], ['B1', 'Bar Counter', '2nd Floor'], ['B2', 'Bar Counter', '2nd Floor']],
     menu: [
       ['Coastal Starters', 'कोस्टल स्टार्टर्स', 'कोस्टल स्टार्टर्स', 'KITCHEN', [
         ['Surmai Rava Fry', 'सुरमई रवा फ्राय', 'सुरमई रवा फ्राई', 450, 0, [], { best: true, spice: 'Medium', img: '/dishes/fish.svg' }],

@@ -4,6 +4,7 @@ import { api, BASE, openFile, money, errMsg } from '../api.js';
 import { useAuth, useToast } from '../store.js';
 import { Modal, Field, VegDot, STATE_STYLE } from '../ui.jsx';
 
+const DEFAULT_FLOORS = ['Ground Floor', '1st Floor', '2nd Floor', '3rd Floor', 'Rooftop', 'Basement'];
 const DEFAULT_AREAS = ['Main Hall', 'AC Hall', 'Non-AC', 'Garden', 'Bar Lounge', 'Rooftop', 'Family Room', 'VIP'];
 
 export function SectionPage({ children }) {
@@ -18,6 +19,7 @@ export default function Owner() {
     ...((isOwner || p.manage_tables_qr) ? ['Tables & QR'] : []),
     ...((isOwner || p.manage_menu) ? ['Menu'] : []),
     ...((isOwner || p.manage_staff) ? ['Staff'] : []),
+    ...((isOwner || p.settings_access || p.billing_payments) ? ['🏦 Bank & UPI'] : []),
     ...((isOwner || p.settings_access) ? ['Settings'] : []),
     ...((isOwner || p.view_reports) ? ['Reports'] : []),
   ];
@@ -36,6 +38,7 @@ export default function Owner() {
       {tab === 'Menu' && <MenuAdmin />}
       {tab === 'Tables & QR' && <TablesAdmin />}
       {tab === 'Staff' && <StaffAdmin />}
+      {tab === '🏦 Bank & UPI' && <BankAdmin />}
       {tab === 'Settings' && <SettingsAdmin />}
       {tab === 'Reports' && <Reports />}
     </div>
@@ -405,18 +408,23 @@ export function TablesAdmin({ hotelOverride }) {
   const sub = useAuth(s => s.subscription);
   const [addMode, setAddMode] = useState('single');
   const [singleNum, setSingleNum] = useState('');
+  const [floor, setFloor] = useState('Ground Floor');
+  const [customFloor, setCustomFloor] = useState('');
   const [area, setArea] = useState('Main Hall');
   const [customArea, setCustomArea] = useState('');
   const [bulk, setBulk] = useState({ prefix: '', start: 1, count: 1 });
   const [bulkInitialized, setBulkInitialized] = useState(false);
   const [nums, setNums] = useState('');
+  const [floorFilter, setFloorFilter] = useState('ALL');
   const [areaFilter, setAreaFilter] = useState('ALL');
   const [view, setView] = useState('cards');
   const [qrImgs, setQrImgs] = useState({});
   const [preview, setPreview] = useState(null);
   const [editTable, setEditTable] = useState(null);
+  const [newFloor, setNewFloor] = useState(null);
 
   const tableUrl = t => `${window.location.origin}/t/${t.slug || hotel?.slug}/${t.qr_token}`;
+  const effectiveFloor = floor === '__CUSTOM__' ? (customFloor.trim() || 'Ground Floor') : floor;
   const effectiveArea = area === '__CUSTOM__' ? (customArea.trim() || 'Main Hall') : area;
 
   useEffect(() => {
@@ -450,7 +458,7 @@ export function TablesAdmin({ hotelOverride }) {
   };
 
   const addSingle = wrap(
-    () => api('/api/owner/tables', { method: 'POST', body: { numbers: [singleNum.trim()], area: effectiveArea } }),
+    () => api('/api/owner/tables', { method: 'POST', body: { numbers: [singleNum.trim()], floor: effectiveFloor, area: effectiveArea } }),
     `Table ${singleNum.trim()} created with QR`,
     () => {
       const n = Number(singleNum);
@@ -459,7 +467,7 @@ export function TablesAdmin({ hotelOverride }) {
     }
   );
   const addBulk = wrap(
-    () => api('/api/owner/tables', { method: 'POST', body: { numbers: bulkNumbers(), area: effectiveArea } }),
+    () => api('/api/owner/tables', { method: 'POST', body: { numbers: bulkNumbers(), floor: effectiveFloor, area: effectiveArea } }),
     `${bulkNumbers().length} table(s) created with QR`,
     () => {
       const s = Math.max(1, Math.floor(+bulk.start || 1));
@@ -469,7 +477,7 @@ export function TablesAdmin({ hotelOverride }) {
     }
   );
   const addCustom = wrap(
-    () => api('/api/owner/tables', { method: 'POST', body: { numbers: nums.split(',').map(s => s.trim()).filter(Boolean), area: effectiveArea } }),
+    () => api('/api/owner/tables', { method: 'POST', body: { numbers: nums.split(',').map(s => s.trim()).filter(Boolean), floor: effectiveFloor, area: effectiveArea } }),
     'Tables & QR codes created',
     () => { setNums(''); load(); }
   );
@@ -498,7 +506,7 @@ export function TablesAdmin({ hotelOverride }) {
       ctx.fillText(`Table ${t.number}`, canvas.width / 2, 685);
       ctx.fillStyle = '#475569';
       ctx.font = '26px sans-serif';
-      ctx.fillText(t.area || 'Main Hall', canvas.width / 2, 730);
+      ctx.fillText(`${t.floor || 'Ground Floor'} · ${t.area || 'Main Hall'}`, canvas.width / 2, 730);
       ctx.fillStyle = '#64748B';
       ctx.font = '22px sans-serif';
       ctx.fillText('Scan to view menu, order & pay', canvas.width / 2, 775);
@@ -510,19 +518,62 @@ export function TablesAdmin({ hotelOverride }) {
     img.src = qrData;
   };
 
+  const floors = useMemo(() => ['ALL', ...new Set((tables || []).map(t => t.floor || 'Ground Floor'))], [tables]);
   const areas = useMemo(() => ['ALL', ...new Set((tables || []).map(t => t.area || 'Main Hall'))], [tables]);
-  const visible = useMemo(() => (tables || []).filter(t => areaFilter === 'ALL' || (t.area || 'Main Hall') === areaFilter), [tables, areaFilter]);
+  const visible = useMemo(() => (tables || []).filter(t => (floorFilter === 'ALL' || (t.floor || 'Ground Floor') === floorFilter) && (areaFilter === 'ALL' || (t.area || 'Main Hall') === areaFilter)), [tables, floorFilter, areaFilter]);
   const maxTables = sub?.limits?.maxTables;
   const used = tables?.length || 0;
+  const openNewFloorModal = () => {
+    const numeric = (tables || []).map(t => Number(t.number)).filter(n => Number.isInteger(n) && n > 0);
+    const nextNum = numeric.length ? Math.max(...numeric) + 1 : 1;
+    const existing = new Set((tables || []).map(t => t.floor || 'Ground Floor'));
+    const suggested = DEFAULT_FLOORS.find(fl => !existing.has(fl)) || 'Rooftop';
+    setNewFloor({ floorName: suggested, areaName: 'Main Hall', prefix: '', start: nextNum, count: 4 });
+  };
 
   return (
     <div className="space-y-4">
       <div className="card">
         <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
           <div>
-            <h3 className="font-heading font-semibold text-lg">Tables, Areas &amp; QR Codes</h3>
+            <h3 className="font-heading font-semibold text-lg">🏢 Floors &amp; Areas Setup</h3>
+            <p className="text-xs text-slate-500">Click any floor below to filter tables, or click <b>+ Add New Floor</b> to create a new floor with tables &amp; QRs in one step.</p>
+          </div>
+          <button type="button" className="btn btn-primary" onClick={openNewFloorModal}>+ Add New Floor</button>
+        </div>
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+          <button
+            type="button"
+            onClick={() => { setFloorFilter('ALL'); setAreaFilter('ALL'); }}
+            className={`text-left p-3 rounded-xl border transition ${floorFilter === 'ALL' ? 'bg-ink text-white border-ink' : 'bg-slate-50 border-slate-200 hover:border-slate-400'}`}
+          >
+            <div className="text-xs opacity-75">All Floors</div>
+            <div className="font-heading font-bold text-lg">{used} tables</div>
+          </button>
+          {floors.filter(fl => fl !== 'ALL').map(fl => {
+            const flTables = (tables || []).filter(t => (t.floor || 'Ground Floor') === fl);
+            const occ = flTables.filter(t => t.state !== 'AVAILABLE').length;
+            return (
+              <button
+                key={fl}
+                type="button"
+                onClick={() => { setFloorFilter(fl); setFloor(DEFAULT_FLOORS.includes(fl) ? fl : '__CUSTOM__'); if (!DEFAULT_FLOORS.includes(fl)) setCustomFloor(fl); }}
+                className={`text-left p-3 rounded-xl border transition ${floorFilter === fl ? 'bg-brand text-white border-brand shadow-sm' : 'bg-white border-slate-200 hover:border-brand'}`}
+              >
+                <div className="font-semibold text-sm truncate">🏢 {fl}</div>
+                <div className={`text-xs mt-0.5 ${floorFilter === fl ? 'text-white/90' : 'text-slate-500'}`}>{flTables.length} tables · {occ} busy</div>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <div className="card">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div>
+            <h3 className="font-heading font-semibold text-lg">Tables, Floors, Areas &amp; QR Codes</h3>
             <p className="text-xs text-slate-500">
-              Organize tables by area (Garden, AC, Non-AC, Bar) and generate unique QR codes. {maxTables ? `Using ${used} of ${maxTables} tables (${sub?.plan} plan).` : `Total tables: ${used}`}
+              Add tables to any floor (Ground, 1st, 2nd, Rooftop) and area (Garden, AC, Bar) and generate unique QR codes. {maxTables ? `Using ${used} of ${maxTables} tables (${sub?.plan} plan).` : `Total tables: ${used}`}
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -537,38 +588,38 @@ export function TablesAdmin({ hotelOverride }) {
           </div>
         </div>
 
-        <div className="grid sm:grid-cols-2 gap-2 mb-3 bg-slate-50 p-3 rounded-xl">
+        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2 mb-3 bg-slate-50 p-3 rounded-xl">
+          <Field label="Select Floor">
+            <select className="input" value={floor} onChange={e => setFloor(e.target.value)}>
+              {DEFAULT_FLOORS.map(fl => <option key={fl} value={fl}>{fl}</option>)}
+              <option value="__CUSTOM__">+ Custom Floor Name…</option>
+            </select>
+          </Field>
+          {floor === '__CUSTOM__' && (
+            <Field label="Custom Floor Name"><input className="input" placeholder="e.g. 4th Floor, Mezzanine" value={customFloor} onChange={e => setCustomFloor(e.target.value)} /></Field>
+          )}
           <Field label="Select Area / Section">
             <select className="input" value={area} onChange={e => setArea(e.target.value)}>
               {DEFAULT_AREAS.map(a => <option key={a} value={a}>{a}</option>)}
               <option value="__CUSTOM__">+ Custom Area Name…</option>
             </select>
           </Field>
-          {area === '__CUSTOM__' ? (
+          {area === '__CUSTOM__' && (
             <Field label="Custom Area Name"><input className="input" placeholder="e.g. Poolside, Terrace" value={customArea} onChange={e => setCustomArea(e.target.value)} /></Field>
-          ) : (
-            <div className="flex items-end mb-3">
-              <div className="flex gap-1.5 flex-wrap">
-                {[['single', 'Add 1 Table'], ['bulk', 'Bulk Add (Exact Count)'], ['custom', 'Comma List']].map(([k, l]) => (
-                  <button key={k} type="button" className={`btn !py-2 !px-3 !min-h-[44px] text-xs ${addMode === k ? 'btn-primary' : 'btn-ghost'}`} onClick={() => setAddMode(k)}>{l}</button>
-                ))}
-              </div>
-            </div>
           )}
-        </div>
-
-        {area === '__CUSTOM__' && (
-          <div className="flex gap-1.5 flex-wrap mb-3">
-            {[['single', 'Add 1 Table'], ['bulk', 'Bulk Add (Exact Count)'], ['custom', 'Comma List']].map(([k, l]) => (
-              <button key={k} type="button" className={`btn !py-2 !px-3 text-xs ${addMode === k ? 'btn-primary' : 'btn-ghost'}`} onClick={() => setAddMode(k)}>{l}</button>
-            ))}
+          <div className="flex items-end mb-3">
+            <div className="flex gap-1.5 flex-wrap">
+              {[['single', 'Add 1 Table'], ['bulk', 'Bulk Add (Exact Count)'], ['custom', 'Comma List']].map(([k, l]) => (
+                <button key={k} type="button" className={`btn !py-2 !px-3 !min-h-[44px] text-xs ${addMode === k ? 'btn-primary' : 'btn-ghost'}`} onClick={() => setAddMode(k)}>{l}</button>
+              ))}
+            </div>
           </div>
-        )}
+        </div>
 
         {addMode === 'single' && (
           <div className="flex flex-wrap gap-2 items-end bg-slate-50 p-3 rounded-xl">
             <div className="flex-1 min-w-[200px]">
-              <Field label={`Table Number (Area: ${effectiveArea})`}><input className="input" placeholder="e.g. 9, G-1, AC-4" value={singleNum} onChange={e => setSingleNum(e.target.value)} /></Field>
+              <Field label={`Table Number (${effectiveFloor} · ${effectiveArea})`}><input className="input" placeholder="e.g. 9, F2-1, AC-4" value={singleNum} onChange={e => setSingleNum(e.target.value)} /></Field>
             </div>
             <button className="btn btn-primary mb-3" disabled={!singleNum.trim()} onClick={addSingle}>+ Add 1 Table &amp; Create QR</button>
           </div>
@@ -576,20 +627,20 @@ export function TablesAdmin({ hotelOverride }) {
 
         {addMode === 'bulk' && (
           <div className="grid sm:grid-cols-4 gap-2 items-end bg-slate-50 p-3 rounded-xl">
-            <Field label="Prefix (optional, e.g. G-)"><input className="input" placeholder="Optional" value={bulk.prefix} onChange={e => setBulk({ ...bulk, prefix: e.target.value })} /></Field>
+            <Field label="Prefix (optional, e.g. F2-)"><input className="input" placeholder="Optional" value={bulk.prefix} onChange={e => setBulk({ ...bulk, prefix: e.target.value })} /></Field>
             <Field label="Start Number"><input className="input" type="number" min="1" value={bulk.start} onChange={e => setBulk({ ...bulk, start: e.target.value })} /></Field>
             <Field label="How many tables to add?"><input className="input" type="number" min="1" max="50" value={bulk.count} onChange={e => setBulk({ ...bulk, count: e.target.value })} /></Field>
             <div className="mb-3">
               <button className="btn btn-primary w-full" onClick={addBulk}>+ Add {bulkNumbers().length} Table(s)</button>
             </div>
-            <div className="sm:col-span-4 text-xs text-slate-500">Will create in <b>{effectiveArea}</b>: {bulkNumbers().slice(0, 10).join(', ')}{bulkNumbers().length > 10 ? ` … (${bulkNumbers().length} total)` : ''}</div>
+            <div className="sm:col-span-4 text-xs text-slate-500">Will create in <b>{effectiveFloor} · {effectiveArea}</b>: {bulkNumbers().slice(0, 10).join(', ')}{bulkNumbers().length > 10 ? ` … (${bulkNumbers().length} total)` : ''}</div>
           </div>
         )}
 
         {addMode === 'custom' && (
           <div className="flex flex-wrap gap-2 items-end bg-slate-50 p-3 rounded-xl">
             <div className="flex-1 min-w-[220px]">
-              <Field label={`Comma-separated names (Area: ${effectiveArea})`}>
+              <Field label={`Comma-separated names (${effectiveFloor} · ${effectiveArea})`}>
                 <input className="input" placeholder="A1, A2, Rooftop-1" value={nums} onChange={e => setNums(e.target.value)} />
               </Field>
             </div>
@@ -598,12 +649,21 @@ export function TablesAdmin({ hotelOverride }) {
         )}
       </div>
 
-      <div className="flex gap-2 overflow-x-auto pb-1">
-        {areas.map(a => (
-          <button key={a} className={`px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap border ${areaFilter === a ? 'bg-ink text-white border-ink' : 'bg-white border-slate-200'}`} onClick={() => setAreaFilter(a)}>
-            {a === 'ALL' ? `All Areas (${tables?.length || 0})` : `${a} (${(tables || []).filter(t => (t.area || 'Main Hall') === a).length})`}
-          </button>
-        ))}
+      <div className="space-y-1.5">
+        <div className="flex gap-2 overflow-x-auto pb-1">
+          {floors.map(fl => (
+            <button key={fl} className={`px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap border ${floorFilter === fl ? 'bg-brand text-white border-brand' : 'bg-white border-slate-200'}`} onClick={() => setFloorFilter(fl)}>
+              {fl === 'ALL' ? `🏢 All Floors (${tables?.length || 0})` : `🏢 ${fl} (${(tables || []).filter(t => (t.floor || 'Ground Floor') === fl).length})`}
+            </button>
+          ))}
+        </div>
+        <div className="flex gap-2 overflow-x-auto pb-1">
+          {areas.map(a => (
+            <button key={a} className={`px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap border ${areaFilter === a ? 'bg-ink text-white border-ink' : 'bg-white border-slate-200'}`} onClick={() => setAreaFilter(a)}>
+              {a === 'ALL' ? `All Areas (${tables?.length || 0})` : `${a} (${(tables || []).filter(t => (t.area || 'Main Hall') === a).length})`}
+            </button>
+          ))}
+        </div>
       </div>
 
       {view === 'cards' ? (
@@ -616,7 +676,10 @@ export function TablesAdmin({ hotelOverride }) {
                 <div className="w-full flex items-start justify-between gap-1">
                   <div className="text-left">
                     <div className="font-heading font-bold text-xl leading-tight">Table {t.number}</div>
-                    <span className="inline-block text-[11px] font-medium px-2 py-0.5 rounded bg-slate-100 text-slate-600 mt-0.5">{t.area || 'Main Hall'}</span>
+                    <div className="flex flex-wrap gap-1 mt-0.5">
+                      <span className="inline-block text-[11px] font-medium px-2 py-0.5 rounded bg-orange-50 text-brand">{t.floor || 'Ground Floor'}</span>
+                      <span className="inline-block text-[11px] font-medium px-2 py-0.5 rounded bg-slate-100 text-slate-600">{t.area || 'Main Hall'}</span>
+                    </div>
                   </div>
                   <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${STATE_STYLE[st]}`}>{st.replace('_', ' ')}</span>
                 </div>
@@ -631,7 +694,7 @@ export function TablesAdmin({ hotelOverride }) {
                   <a href={url} target="_blank" rel="noreferrer" className="btn btn-primary !py-2 !min-h-[38px] text-xs">📱 Open Menu</a>
                   <button className="btn btn-ghost !py-2 !min-h-[38px] text-xs" onClick={() => downloadQrCard(t)}>⬇ PNG Card</button>
                   <button className="btn btn-ghost !py-1.5 !min-h-[36px] text-xs" onClick={() => { navigator.clipboard?.writeText(url); toast('QR link copied'); }}>Copy Link</button>
-                  <button className="btn btn-ghost !py-1.5 !min-h-[36px] text-xs" onClick={() => setEditTable({ id: t.id, number: t.number, area: t.area || 'Main Hall' })}>Edit / Area</button>
+                  <button className="btn btn-ghost !py-1.5 !min-h-[36px] text-xs" onClick={() => setEditTable({ id: t.id, number: t.number, floor: t.floor || 'Ground Floor', area: t.area || 'Main Hall' })}>Edit Floor/Area</button>
                 </div>
                 <div className="flex gap-1.5 w-full text-xs pt-1 border-t">
                   <button className="btn btn-ghost flex-1 !py-1.5 !min-h-[34px] text-xs" onClick={() => confirm('Old printed QR will stop working. Generate a new QR token?') && wrap(() => api(`/api/owner/tables/${t.id}/regenerate-token`, { method: 'POST' }), 'New QR token generated', load)()}>🔄 New QR</button>
@@ -641,24 +704,25 @@ export function TablesAdmin({ hotelOverride }) {
               </div>
             );
           })}
-          {tables && !visible.length && <div className="card sm:col-span-2 lg:col-span-4 text-center py-10 text-slate-500">No tables in this area yet.</div>}
+          {tables && !visible.length && <div className="card sm:col-span-2 lg:col-span-4 text-center py-10 text-slate-500">No tables in this floor/area yet.</div>}
         </div>
       ) : (
         <div className="card overflow-x-auto">
           <table className="w-full zebra">
-            <thead><tr><th className="th">Table</th><th className="th">Area</th><th className="th">State</th><th className="th">QR Link</th><th /></tr></thead>
+            <thead><tr><th className="th">Table</th><th className="th">Floor</th><th className="th">Area</th><th className="th">State</th><th className="th">QR Link</th><th /></tr></thead>
             <tbody>
               {visible.map(t => {
                 const url = tableUrl(t);
                 return (
                   <tr key={t.id}>
                     <td className="td font-semibold">Table {t.number}</td>
+                    <td className="td">{t.floor || 'Ground Floor'}</td>
                     <td className="td">{t.area || 'Main Hall'}</td>
                     <td className="td">{t.is_active ? t.state : 'DISABLED'}</td>
                     <td className="td text-xs max-w-xs truncate"><a className="text-brand underline" href={url} target="_blank" rel="noreferrer">{url}</a></td>
                     <td className="td whitespace-nowrap space-x-1">
                       <button className="btn btn-ghost !py-1" onClick={() => setPreview(t)}>View QR</button>
-                      <button className="btn btn-ghost !py-1" onClick={() => setEditTable({ id: t.id, number: t.number, area: t.area || 'Main Hall' })}>Edit</button>
+                      <button className="btn btn-ghost !py-1" onClick={() => setEditTable({ id: t.id, number: t.number, floor: t.floor || 'Ground Floor', area: t.area || 'Main Hall' })}>Edit</button>
                       <button className="btn btn-ghost !py-1" onClick={() => downloadQrCard(t)}>PNG</button>
                       <button className="btn btn-ghost !py-1" onClick={() => { navigator.clipboard?.writeText(url); toast('Link copied'); }}>Copy</button>
                       <button className="btn btn-ghost !py-1 text-pend" onClick={() => confirm('Delete table?') && wrap(() => api(`/api/owner/tables/${t.id}`, { method: 'DELETE' }), 'Deleted', load)()}>Delete</button>
@@ -672,7 +736,7 @@ export function TablesAdmin({ hotelOverride }) {
       )}
 
       {preview && (
-        <Modal title={`Table ${preview.number} · ${preview.area || 'Main Hall'}`} onClose={() => setPreview(null)}>
+        <Modal title={`Table ${preview.number} · ${preview.floor || 'Ground Floor'} · ${preview.area || 'Main Hall'}`} onClose={() => setPreview(null)}>
           <div className="text-center space-y-3">
             <div className="text-sm font-semibold text-brand">{hotel?.name}</div>
             {qrImgs[preview.id] && <img src={qrImgs[preview.id]} alt={`QR Table ${preview.number}`} className="mx-auto w-64 h-64 border rounded-2xl p-2" />}
@@ -688,11 +752,50 @@ export function TablesAdmin({ hotelOverride }) {
       {editTable && (
         <Modal title={`Edit Table ${editTable.number}`} onClose={() => setEditTable(null)}>
           <Field label="Table Number"><input className="input" value={editTable.number} onChange={e => setEditTable({ ...editTable, number: e.target.value })} /></Field>
+          <Field label="Floor">
+            <input className="input" list="hotel-floors" value={editTable.floor || ''} onChange={e => setEditTable({ ...editTable, floor: e.target.value })} />
+            <datalist id="hotel-floors">{DEFAULT_FLOORS.map(fl => <option key={fl} value={fl} />)}</datalist>
+          </Field>
           <Field label="Area / Section">
             <input className="input" list="hotel-areas" value={editTable.area} onChange={e => setEditTable({ ...editTable, area: e.target.value })} />
             <datalist id="hotel-areas">{DEFAULT_AREAS.map(a => <option key={a} value={a} />)}</datalist>
           </Field>
-          <button className="btn btn-primary w-full" onClick={wrap(() => api(`/api/owner/tables/${editTable.id}`, { method: 'PATCH', body: { number: editTable.number, area: editTable.area } }), 'Table updated', () => { setEditTable(null); load(); })}>Save Changes</button>
+          <button className="btn btn-primary w-full" onClick={wrap(() => api(`/api/owner/tables/${editTable.id}`, { method: 'PATCH', body: { number: editTable.number, floor: editTable.floor, area: editTable.area } }), 'Table updated', () => { setEditTable(null); load(); })}>Save Changes</button>
+        </Modal>
+      )}
+
+      {newFloor && (
+        <Modal title="🏢 Add New Floor & Create Tables" onClose={() => setNewFloor(null)}>
+          <p className="text-xs text-slate-500 mb-3">Create a new hotel floor and automatically generate ready-to-print table QR codes for it.</p>
+          <Field label="Floor Name (choose or type custom)">
+            <input className="input" list="new-floor-list" placeholder="e.g. 2nd Floor, 3rd Floor, Rooftop" value={newFloor.floorName} onChange={e => setNewFloor({ ...newFloor, floorName: e.target.value })} />
+            <datalist id="new-floor-list">{DEFAULT_FLOORS.map(fl => <option key={fl} value={fl} />)}</datalist>
+          </Field>
+          <Field label="Area / Hall on this Floor">
+            <input className="input" list="new-floor-area" placeholder="e.g. AC Hall, Bar Lounge, Terrace" value={newFloor.areaName} onChange={e => setNewFloor({ ...newFloor, areaName: e.target.value })} />
+            <datalist id="new-floor-area">{DEFAULT_AREAS.map(a => <option key={a} value={a} />)}</datalist>
+          </Field>
+          <div className="grid grid-cols-3 gap-2">
+            <Field label="Prefix (optional)"><input className="input" placeholder="e.g. F2-" value={newFloor.prefix} onChange={e => setNewFloor({ ...newFloor, prefix: e.target.value })} /></Field>
+            <Field label="Start Table #"><input className="input" type="number" min="1" value={newFloor.start} onChange={e => setNewFloor({ ...newFloor, start: +e.target.value })} /></Field>
+            <Field label="Tables Count"><input className="input" type="number" min="1" max="30" value={newFloor.count} onChange={e => setNewFloor({ ...newFloor, count: +e.target.value })} /></Field>
+          </div>
+          <div className="text-xs text-slate-500 bg-slate-50 p-2.5 rounded-xl mb-3">
+            Will create <b>{Math.max(1, Math.min(30, +newFloor.count || 1))}</b> tables on <b>{newFloor.floorName || 'Ground Floor'} · {newFloor.areaName || 'Main Hall'}</b>
+          </div>
+          <button
+            className="btn btn-primary w-full"
+            disabled={!newFloor.floorName.trim()}
+            onClick={wrap(async () => {
+              const s = Math.max(1, Math.floor(+newFloor.start || 1));
+              const c = Math.max(1, Math.min(30, Math.floor(+newFloor.count || 1)));
+              const numbers = Array.from({ length: c }, (_, i) => `${newFloor.prefix.trim()}${s + i}`);
+              await api('/api/owner/tables', { method: 'POST', body: { numbers, floor: newFloor.floorName.trim(), area: newFloor.areaName.trim() || 'Main Hall' } });
+              setFloorFilter(newFloor.floorName.trim());
+            }, `Floor "${newFloor.floorName.trim()}" created with tables & QR codes`, () => { setNewFloor(null); load(); })}
+          >
+            Create Floor &amp; Generate QRs
+          </button>
         </Modal>
       )}
     </div>
@@ -802,16 +905,138 @@ export function StaffAdmin({ hotelOverride }) {
   );
 }
 
+export function BankAdmin() {
+  const [s, load] = useApi('/api/owner/settings');
+  const role = useAuth(x => x.user.role);
+  const [bank, setBank] = useState({ upi_id: '', upi_name: '', bank_account_name: '', bank_name: '', bank_account_number: '', bank_ifsc: '' });
+  const [g, setG] = useState({ provider: 'NONE', key_id: '', key_secret: '', webhook_secret: '' });
+  const [sampleQr, setSampleQr] = useState('');
+  const dis = !['OWNER', 'SUPER_ADMIN'].includes(role);
+  const api0 = BASE || location.origin.replace(/:\d+$/, ':4000');
+
+  useEffect(() => {
+    if (!s) return;
+    setBank({
+      upi_id: s.upi_id || '',
+      upi_name: s.upi_name || s.name || '',
+      bank_account_name: s.bank_account_name || s.name || '',
+      bank_name: s.bank_name || '',
+      bank_account_number: s.bank_account_number || '',
+      bank_ifsc: s.bank_ifsc || '',
+    });
+    setG(prev => ({ ...prev, provider: s.gateway_provider || 'NONE', key_id: s.gateway_key_id || '' }));
+  }, [s]);
+
+  useEffect(() => {
+    if (!bank.upi_id.trim()) { setSampleQr(''); return; }
+    const uri = `upi://pay?${new URLSearchParams({ pa: bank.upi_id.trim(), pn: bank.upi_name.trim() || s?.name || 'Hotel', am: '100.00', cu: 'INR', tn: 'Sample Bill QR' }).toString()}`;
+    QRCode.toDataURL(uri, { width: 220, margin: 1 }).then(setSampleQr).catch(() => setSampleQr(''));
+  }, [bank.upi_id, bank.upi_name, s?.name]);
+
+  if (!s) return null;
+
+  return (
+    <div className="space-y-4">
+      <div className="card bg-gradient-to-r from-emerald-50 to-teal-50 border-emerald-200">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="font-heading font-bold text-lg text-emerald-950">🏦 Hotel Bank Account &amp; Direct Online Payments</h2>
+            <p className="text-xs text-emerald-800 mt-0.5">
+              All customer UPI scans (PhonePe / Google Pay / Paytm) and bill QRs settle <b>directly into your hotel&apos;s linked bank account</b> with zero middleman holding.
+            </p>
+          </div>
+          <div className="px-3 py-1.5 rounded-xl bg-white border border-emerald-200 text-xs font-semibold text-emerald-800">
+            {bank.upi_id ? `✓ Active UPI: ${bank.upi_id}` : '⚠️ UPI ID not linked yet'}
+          </div>
+        </div>
+      </div>
+
+      <div className="grid lg:grid-cols-2 gap-4">
+        <div className="card space-y-2">
+          <h3 className="font-heading font-semibold">1. Bank Account &amp; Direct UPI Details</h3>
+          {dis && <p className="text-xs text-amber-700 bg-amber-50 p-2 rounded-lg">Read-only view: Only the Hotel Owner or Super Admin can change bank details.</p>}
+          <div className="grid sm:grid-cols-2 gap-2">
+            <Field label="Account Holder / Business Name"><input className="input" disabled={dis} placeholder="e.g. Demo Hotel Pvt Ltd" value={bank.bank_account_name} onChange={e => setBank({ ...bank, bank_account_name: e.target.value })} /></Field>
+            <Field label="Bank Name"><input className="input" disabled={dis} placeholder="e.g. HDFC Bank, SBI, ICICI" value={bank.bank_name} onChange={e => setBank({ ...bank, bank_name: e.target.value })} /></Field>
+          </div>
+          <div className="grid sm:grid-cols-2 gap-2">
+            <Field label="Bank Account Number"><input className="input" disabled={dis} placeholder="e.g. 50200019283746" value={bank.bank_account_number} onChange={e => setBank({ ...bank, bank_account_number: e.target.value })} /></Field>
+            <Field label="IFSC Code"><input className="input uppercase" disabled={dis} placeholder="e.g. HDFC0001234" value={bank.bank_ifsc} onChange={e => setBank({ ...bank, bank_ifsc: e.target.value.toUpperCase() })} /></Field>
+          </div>
+
+          <div className="rounded-xl bg-slate-50 border p-3 space-y-2 mt-2">
+            <div className="text-xs font-semibold text-slate-700">Instant UPI VPA (Generates Exact-Amount QR on Every Customer Bill &amp; PDF)</div>
+            <div className="grid sm:grid-cols-2 gap-2">
+              <Field label="Hotel UPI ID (VPA)"><input className="input !bg-white" disabled={dis} placeholder="e.g. hotelname@okaxis" value={bank.upi_id} onChange={e => setBank({ ...bank, upi_id: e.target.value })} /></Field>
+              <Field label="Payee Name on PhonePe / GPay"><input className="input !bg-white" disabled={dis} placeholder="Hotel Name" value={bank.upi_name} onChange={e => setBank({ ...bank, upi_name: e.target.value })} /></Field>
+            </div>
+          </div>
+
+          {!dis && (
+            <button
+              className="btn btn-primary w-full mt-2"
+              onClick={wrap(() => api('/api/owner/bank', { method: 'PUT', body: bank }), 'Bank & UPI details saved', load)}
+            >
+              Save Bank &amp; UPI Account Details
+            </button>
+          )}
+        </div>
+
+        <div className="space-y-4">
+          <div className="card">
+            <h3 className="font-heading font-semibold mb-1">2. Live Customer Bill QR Preview</h3>
+            <p className="text-xs text-slate-500 mb-3">When a customer opens their Bill tab or receives a printed bill PDF, they get this exact-amount QR + one-tap PhonePe / Google Pay buttons.</p>
+            {sampleQr ? (
+              <div className="flex items-center gap-4 bg-slate-50 rounded-xl p-3 border">
+                <img src={sampleQr} alt="Sample UPI QR" className="w-28 h-28 bg-white p-1.5 rounded-xl border shrink-0" />
+                <div className="text-xs space-y-1 min-w-0">
+                  <div className="font-semibold text-sm text-ink truncate">{bank.upi_name || s.name}</div>
+                  <div className="text-emerald-700 font-medium break-all">UPI: {bank.upi_id}</div>
+                  {bank.bank_name && <div className="text-slate-600">{bank.bank_name}{bank.bank_account_number ? ` · ••••${bank.bank_account_number.slice(-4)}` : ''}</div>}
+                  <div className="text-slate-400">Sample ₹100 test QR (actual customer QR uses exact bill total)</div>
+                </div>
+              </div>
+            ) : (
+              <div className="text-xs text-amber-700 bg-amber-50 rounded-xl p-3">Enter your Hotel UPI ID on the left to enable scannable PhonePe / Google Pay / Paytm bill QR codes.</div>
+            )}
+          </div>
+
+          <div className="card space-y-2">
+            <h3 className="font-heading font-semibold">3. Automated Card / Razorpay Gateway (Optional)</h3>
+            <p className="text-xs text-slate-500">Status: <b>{s.gateway_provider || 'Direct UPI QR only'}</b>{s.has_secret ? ' · keys encrypted' : ''}. Plan: {s.access?.plan}.</p>
+            <Field label="Provider">
+              <select className="input" disabled={dis} value={g.provider} onChange={e => setG({ ...g, provider: e.target.value })}>
+                <option value="RAZORPAY">Razorpay (Direct settlement to hotel bank)</option>
+                <option value="MOCK">Mock (demo/testing only)</option>
+                <option value="NONE">Direct Hotel UPI QR + Cash only</option>
+              </select>
+            </Field>
+            {g.provider === 'RAZORPAY' && <>
+              <Field label="Key ID"><input className="input" disabled={dis} value={g.key_id} onChange={e => setG({ ...g, key_id: e.target.value })} /></Field>
+              <Field label="Key secret (stored encrypted)"><input className="input" type="password" disabled={dis} value={g.key_secret} onChange={e => setG({ ...g, key_secret: e.target.value })} /></Field>
+              <Field label="Webhook secret"><input className="input" type="password" disabled={dis} value={g.webhook_secret} onChange={e => setG({ ...g, webhook_secret: e.target.value })} /></Field>
+            </>}
+            {!dis && (
+              <button className="btn btn-ghost w-full" onClick={wrap(() => api('/api/owner/gateway', { method: 'PUT', body: { provider: g.provider, key_id: g.key_id || undefined, key_secret: g.key_secret || undefined, webhook_secret: g.webhook_secret || undefined } }), 'Gateway saved', () => { setG({ ...g, key_secret: '', webhook_secret: '' }); load(); })}>Save Gateway Keys</button>
+            )}
+            <div className="text-[11px] bg-slate-50 rounded-xl p-2.5 break-all text-slate-500"><b>Webhook URL:</b> {api0}/api/webhooks/razorpay/{s.webhook_key}</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function SettingsAdmin() {
   const [s, load] = useApi('/api/owner/settings');
   const role = useAuth(x => x.user.role);
   const setSession = useAuth(x => x.setSession);
-  const [g, setG] = useState({ provider: 'RAZORPAY', key_id: '', key_secret: '', webhook_secret: '' });
+  const [g, setG] = useState({ provider: 'RAZORPAY', key_id: '', key_secret: '', webhook_secret: '', upi_id: '', upi_name: '' });
   const [f, setF] = useState(null);
   useEffect(() => {
     if (s) {
       setF({ ...s, is_open: !!s.is_open, has_bar: !!s.has_bar });
-      setG(prev => ({ ...prev, provider: s.gateway_provider || 'NONE', key_id: s.gateway_key_id || '' }));
+      setG(prev => ({ ...prev, provider: s.gateway_provider || 'NONE', key_id: s.gateway_key_id || '', upi_id: s.upi_id || '', upi_name: s.upi_name || s.name || '' }));
     }
   }, [s]);
   if (!f) return null;
@@ -847,7 +1072,7 @@ export function SettingsAdmin() {
           className="btn btn-primary w-full"
           disabled={dis}
           onClick={wrap(async () => {
-            await api('/api/owner/settings', { method: 'PUT', body: { name: f.name, gstin: f.gstin || null, address: f.address || null, phone: f.phone || null, tax_percent: f.tax_percent, service_charge_percent: f.service_charge_percent, discount_limit_percent: f.discount_limit_percent, pending_alert_minutes: f.pending_alert_minutes, brand_color: f.brand_color, logo_url: f.logo_url || '', bill_prefix: f.bill_prefix, is_open: f.is_open, has_bar: f.has_bar } });
+            await api('/api/owner/settings', { method: 'PUT', body: { name: f.name, gstin: f.gstin || null, address: f.address || null, phone: f.phone || null, tax_percent: f.tax_percent, service_charge_percent: f.service_charge_percent, discount_limit_percent: f.discount_limit_percent, pending_alert_minutes: f.pending_alert_minutes, brand_color: f.brand_color, logo_url: f.logo_url || '', bill_prefix: f.bill_prefix, is_open: f.is_open, has_bar: f.has_bar, upi_id: g.upi_id || null, upi_name: g.upi_name || null } });
             if (role !== 'SUPER_ADMIN') {
               const me = await api('/api/auth/me');
               setSession(me);
@@ -860,13 +1085,24 @@ export function SettingsAdmin() {
 
       <div className="space-y-4">
         <div className="card">
-          <h3 className="font-heading font-semibold mb-2">Online payments (your own gateway account)</h3>
-          <p className="text-sm text-slate-500 mb-2">Status: <b>{s.gateway_provider || 'not configured'}</b>{s.has_secret ? ' · keys saved (encrypted)' : ''}. Plan: {s.access?.plan} ({s.access?.limits?.onlinePayments ? 'online payments included' : 'online payments NOT included'}).</p>
-          <Field label="Provider">
+          <h3 className="font-heading font-semibold mb-1">Direct Bank Settlement (Hotel UPI &amp; Payment Gateway)</h3>
+          <p className="text-xs text-slate-500 mb-3">
+            Online customer payments go <b>directly to your hotel&apos;s bank account</b> (0% middleman holding). Configure your UPI ID for instant PhonePe / Google Pay / Paytm QR on every table bill, plus optional Razorpay keys.
+          </p>
+          <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-3 mb-3 space-y-2">
+            <div className="text-xs font-semibold text-emerald-900">Direct Hotel UPI / Merchant VPA (Shows Exact-Amount QR on every Table Bill &amp; PDF)</div>
+            <div className="grid sm:grid-cols-2 gap-2">
+              <Field label="Hotel UPI ID (VPA)"><input className="input !bg-white" disabled={dis} placeholder="e.g. yourhotel@okaxis" value={g.upi_id} onChange={e => setG({ ...g, upi_id: e.target.value })} /></Field>
+              <Field label="Bank / Account Payee Name"><input className="input !bg-white" disabled={dis} placeholder="Hotel Account Name" value={g.upi_name} onChange={e => setG({ ...g, upi_name: e.target.value })} /></Field>
+            </div>
+          </div>
+
+          <p className="text-xs text-slate-500 mb-2">Gateway status: <b>{s.gateway_provider || 'not configured'}</b>{s.has_secret ? ' · keys saved (encrypted)' : ''}. Plan: {s.access?.plan} ({s.access?.limits?.onlinePayments ? 'online gateway included' : 'UPI QR active; gateway requires Pro+'}).</p>
+          <Field label="Automated Checkout Gateway (Optional)">
             <select className="input" disabled={dis} value={g.provider} onChange={e => setG({ ...g, provider: e.target.value })}>
-              <option value="RAZORPAY">Razorpay</option>
+              <option value="RAZORPAY">Razorpay (Direct settlement to hotel bank)</option>
               <option value="MOCK">Mock (demo/testing only)</option>
-              <option value="NONE">Disable online payments</option>
+              <option value="NONE">Direct Hotel UPI QR + Cash only</option>
             </select>
           </Field>
           {g.provider === 'RAZORPAY' && <>
@@ -874,7 +1110,7 @@ export function SettingsAdmin() {
             <Field label="Key secret (stored encrypted, never shown again)"><input className="input" type="password" disabled={dis} value={g.key_secret} onChange={e => setG({ ...g, key_secret: e.target.value })} /></Field>
             <Field label="Webhook secret (same value you set in Razorpay dashboard)"><input className="input" type="password" disabled={dis} value={g.webhook_secret} onChange={e => setG({ ...g, webhook_secret: e.target.value })} /></Field>
           </>}
-          <button className="btn btn-primary w-full" disabled={dis} onClick={wrap(() => api('/api/owner/gateway', { method: 'PUT', body: { provider: g.provider, key_id: g.key_id || undefined, key_secret: g.key_secret || undefined, webhook_secret: g.webhook_secret || undefined } }), 'Gateway saved', () => { setG({ ...g, key_secret: '', webhook_secret: '' }); load(); })}>Save gateway</button>
+          <button className="btn btn-primary w-full" disabled={dis} onClick={wrap(() => api('/api/owner/gateway', { method: 'PUT', body: { provider: g.provider, key_id: g.key_id || undefined, key_secret: g.key_secret || undefined, webhook_secret: g.webhook_secret || undefined, upi_id: g.upi_id || null, upi_name: g.upi_name || null } }), 'UPI & Gateway saved', () => { setG({ ...g, key_secret: '', webhook_secret: '' }); load(); })}>Save UPI &amp; Payment Settings</button>
           <div className="mt-3 text-xs bg-slate-50 rounded-xl p-3 break-all"><b>Razorpay webhook URL:</b><br />{api0}/api/webhooks/razorpay/{s.webhook_key}<br />Events: <i>payment.captured</i>, <i>payment_link.paid</i></div>
         </div>
         <div className="card text-sm">

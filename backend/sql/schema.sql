@@ -20,6 +20,9 @@ CREATE TABLE IF NOT EXISTS hotels (
   bill_prefix VARCHAR(10) NOT NULL DEFAULT 'INV', bill_seq INT NOT NULL DEFAULT 0,
   gateway_provider VARCHAR(20) NULL, gateway_key_id VARCHAR(120) NULL,
   gateway_secret_enc TEXT NULL, gateway_webhook_secret_enc TEXT NULL,
+  upi_id VARCHAR(120) NULL, upi_name VARCHAR(120) NULL,
+  bank_account_name VARCHAR(120) NULL, bank_name VARCHAR(120) NULL,
+  bank_account_number VARCHAR(40) NULL, bank_ifsc VARCHAR(20) NULL,
   webhook_key VARCHAR(64) NOT NULL UNIQUE,
   has_bar TINYINT(1) NOT NULL DEFAULT 1,
   is_open TINYINT(1) NOT NULL DEFAULT 1,
@@ -50,7 +53,7 @@ CREATE TABLE IF NOT EXISTS users (
 );
 CREATE TABLE IF NOT EXISTS dining_tables (
   id INT AUTO_INCREMENT PRIMARY KEY, hotel_id INT NOT NULL,
-  number VARCHAR(20) NOT NULL, area VARCHAR(50) NOT NULL DEFAULT 'Main Hall', qr_token VARCHAR(64) NOT NULL UNIQUE,
+  number VARCHAR(20) NOT NULL, floor VARCHAR(40) NOT NULL DEFAULT 'Ground Floor', area VARCHAR(50) NOT NULL DEFAULT 'Main Hall', qr_token VARCHAR(64) NOT NULL UNIQUE,
   state VARCHAR(15) NOT NULL DEFAULT 'AVAILABLE',
   current_session_id INT NULL, state_changed_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   is_active TINYINT(1) NOT NULL DEFAULT 1, is_deleted TINYINT(1) NOT NULL DEFAULT 0,

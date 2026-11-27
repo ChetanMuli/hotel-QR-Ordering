@@ -8,7 +8,7 @@ import { guestAuth, validate, orderLimiter } from '../middleware.js';
 import { getHotelAccess } from '../services/subscription.js';
 import { placeOrder, cancelOrderItem, sessionSnapshot } from '../services/orders.js';
 import { generateBill, computeTotals } from '../services/billing.js';
-import { createOnlinePayment, syncPendingPayments, providerFor } from '../services/payments.js';
+import { createOnlinePayment, syncPendingPayments, providerFor, buildUpiUri } from '../services/payments.js';
 import { billPdf } from '../services/pdf.js';
 
 export async function loadMenu(hotelId) {
@@ -24,8 +24,10 @@ async function summary(hotel, table) {
   const bill = snap.bill && snap.bill.status !== 'REOPENED' ? snap.bill : null;
   const totals = bill || computeTotals(hotel, snap.subtotal);
   const paid = bill ? bill.paid_amount : 0;
+  const amountDue = r2(totals.total - paid);
+  const upiUri = amountDue > 0 ? buildUpiUri(hotel, amountDue, `${bill ? `Bill ${bill.bill_number} ` : ''}Table ${table.number}`, bill?.bill_number || `T${table.number}S${snap.session.id}`) : null;
   return { sessionId: snap.session.id, status: snap.session.status, locked: snap.session.status !== 'OPEN', billId: bill?.id || null, billNumber: bill?.bill_number || null, billGenerated: !!bill,
-    subtotal: totals.subtotal, discount: totals.discount, serviceCharge: totals.service_charge, tax: totals.tax, tip: totals.tip, total: totals.total, paid, amountDue: r2(totals.total - paid),
+    subtotal: totals.subtotal, discount: totals.discount, serviceCharge: totals.service_charge, tax: totals.tax, tip: totals.tip, total: totals.total, paid, amountDue, upiUri,
     orders: snap.orders.map(o => ({ id: o.id, createdAt: o.created_at, source: o.source, items: o.items.map(i => ({ id: i.id, name: i.name, qty: i.qty, lineTotal: i.line_total, status: i.status, options: i.options, notes: i.notes })) })) };
 }
 const guestCtx = async g => {
@@ -50,11 +52,11 @@ publicRouter.get('/scan/:slug/:token', ah(async (req, res) => {
   const guestToken = jwt.sign({ typ: 'guest', hotelId: hotel.id, tableId: table.id }, config.jwtSecret, { expiresIn: '10h' });
   const onlineOk = !!providerFor(hotel) && !!access.limits?.onlinePayments;
   res.json({
-    hotel: { name: hotel.name, slug: hotel.slug, brandColor: hotel.brand_color, logoUrl: hotel.logo_url, taxPercent: hotel.tax_percent, multiLanguage: access.limits?.multiLanguage ?? true, hasBar: !!hotel.has_bar },
-    table: { id: table.id, number: table.number, area: table.area },
+    hotel: { name: hotel.name, slug: hotel.slug, brandColor: hotel.brand_color, logoUrl: hotel.logo_url, taxPercent: hotel.tax_percent, multiLanguage: access.limits?.multiLanguage ?? true, hasBar: !!hotel.has_bar, upiId: hotel.upi_id || null, upiName: hotel.upi_name || hotel.name },
+    table: { id: table.id, number: table.number, floor: table.floor, area: table.area },
     orderingEnabled: access.orderingAllowed && !closed,
     orderingMessage: !access.orderingAllowed ? 'Ordering is temporarily unavailable. Please ask the staff.' : closed ? 'We are closed right now.' : '',
-    onlinePayments: onlineOk, menu: await loadMenu(hotel.id), session: sess, guestToken,
+    onlinePayments: onlineOk, upiEnabled: !!hotel.upi_id, menu: await loadMenu(hotel.id), session: sess, guestToken,
   });
 }));
 
@@ -104,6 +106,20 @@ guestRouter.post('/pay-cash', orderLimiter, ah(async (req, res) => {
   });
   res.json({ billId: bill.id, total: bill.total, cashRequested: true });
 }));
+guestRouter.post('/upi-notify', orderLimiter, ah(async (req, res) => {
+  const { table } = await guestCtx(req.guest);
+  if (!table.current_session_id) throw bad('Nothing to bill yet');
+  const tip = Math.max(0, Math.min(5000, Number(req.body?.tip || 0))) || 0;
+  const ref = typeof req.body?.reference === 'string' ? req.body.reference.trim().slice(0, 60) : '';
+  const bill = await tx(async (conn, emit) => {
+    const b = await generateBill(conn, emit, { hotelId: req.guest.hotelId, sessionId: table.current_session_id, tip });
+    const open = await one("SELECT id FROM waiter_calls WHERE table_id=? AND type='UPI' AND status='OPEN' AND created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 20 SECOND)", [table.id], conn);
+    if (!open) await conn.query("INSERT INTO waiter_calls (hotel_id,table_id,type) VALUES (?,?,'UPI')", [req.guest.hotelId, table.id]);
+    emit(req.guest.hotelId, 'waiter.called', { tableId: table.id, tableNumber: table.number, tableArea: table.area, type: 'UPI', amount: b.total, reference: ref, at: Date.now() });
+    return b;
+  });
+  res.json({ billId: bill.id, total: bill.total, upiNotified: true });
+}));
 guestRouter.post('/call-waiter', orderLimiter, ah(async (req, res) => {
   const { table } = await guestCtx(req.guest);
   await tx(async (conn, emit) => {
@@ -144,5 +160,5 @@ guestRouter.get('/bills/:id/pdf', ah(async (req, res) => {
   if (!bill) throw notFound('Bill not found');
   const items = await q("SELECT oi.* FROM order_items oi JOIN orders o ON o.id=oi.order_id WHERE o.session_id=? AND oi.status<>'CANCELLED'", [bill.session_id]);
   const payments = await q('SELECT * FROM payments WHERE bill_id=?', [bill.id]);
-  res.type('pdf'); billPdf({ hotel, table, bill, items, payments }, res);
+  res.type('pdf'); await billPdf({ hotel, table, bill, items, payments }, res);
 }));
