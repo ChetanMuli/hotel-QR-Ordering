@@ -58,7 +58,9 @@ export default function Customer() {
   const [upiQr, setUpiQr] = useState('');
   const [upiRef, setUpiRef] = useState('');
   const [upiNotified, setUpiNotified] = useState(false);
+  const [reconnecting, setReconnecting] = useState(false);
   const lastSess = useRef(null);
+  const hasDataRef = useRef(false);
 
   const flash = m => { setToast(m); setTimeout(() => setToast(''), 2800); };
 
@@ -69,9 +71,12 @@ export default function Customer() {
     } catch { /* ignore storage quota */ }
   }, [storageKey, tab, cart, orderNotes, cashRequested, tip]);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (isRetry = false) => {
     try {
       const d = await api(`/api/public/scan/${slug}/${token}`);
+      hasDataRef.current = true;
+      setErr('');
+      setReconnecting(false);
       setData(d);
       const bc = (!d.hotel.brandColor || d.hotel.brandColor.toUpperCase() === '#EA580C') ? '#F97316' : d.hotel.brandColor;
       document.documentElement.style.setProperty('--brand', bc);
@@ -88,10 +93,30 @@ export default function Customer() {
         setTip(0);
         localStorage.removeItem(storageKey);
       }
-    } catch (e) { setErr(errMsg(e)); }
+    } catch (e) {
+      // Never wipe out an already-loaded menu on a transient network hiccup ("Failed to fetch")
+      if (hasDataRef.current) {
+        setReconnecting(true);
+      } else if (!e.status && !isRetry) {
+        setTimeout(() => load(true), 1200);
+      } else {
+        setErr(errMsg(e));
+      }
+    }
   }, [slug, token, storageKey]);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    load();
+    const wake = () => { if (document.visibilityState !== 'hidden') load(); };
+    window.addEventListener('online', wake);
+    window.addEventListener('focus', wake);
+    document.addEventListener('visibilitychange', wake);
+    return () => {
+      window.removeEventListener('online', wake);
+      window.removeEventListener('focus', wake);
+      document.removeEventListener('visibilitychange', wake);
+    };
+  }, [load]);
 
   const gt = data?.guestToken;
   const sess = data?.session;
@@ -278,9 +303,12 @@ export default function Customer() {
   if (err) {
     return (
       <div className="min-h-screen grid place-items-center p-6 bg-white text-center">
-        <div className="max-w-xs space-y-2">
+        <div className="max-w-xs space-y-3">
           <div className="text-5xl">🍽️</div>
-          <p className="font-medium text-ink">{err}</p>
+          <p className="font-medium text-ink">{err === 'Failed to fetch' ? 'Connection interrupted. Check internet and tap Retry.' : err}</p>
+          <button type="button" onClick={() => { setErr(''); load(); }} className="btn btn-primary px-6">
+            ↻ Retry
+          </button>
         </div>
       </div>
     );
@@ -423,6 +451,13 @@ export default function Customer() {
             </div>
           </header>
 
+          {reconnecting && (
+            <div className="mx-3.5 mt-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 px-3 py-1.5 text-xs flex items-center justify-between">
+              <span>Live sync paused — reconnecting…</span>
+              <button type="button" onClick={() => load()} className="font-semibold underline">Refresh</button>
+            </div>
+          )}
+
           {!data.orderingEnabled && (
             <div className="mx-3.5 mt-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 p-3 text-xs font-medium">{data.orderingMessage}</div>
           )}
@@ -447,9 +482,14 @@ export default function Customer() {
                   onClick={() => setFiltersOpen(f => !f)}
                   className={`px-3.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 transition ${filtersOpen || activeFilterCount ? 'border-brand bg-orange-50 text-brand' : 'border-slate-200 bg-white text-slate-700'}`}
                 >
+                  <svg className="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                    <path d="M4 6h16M7 12h10M10 18h4" strokeLinecap="round" />
+                  </svg>
                   <span>Filters</span>
                   {activeFilterCount > 0 && <span className="w-4 h-4 rounded-full bg-brand text-white text-[10px] grid place-items-center">{activeFilterCount}</span>}
-                  <span>{filtersOpen ? '▴' : '▾'}</span>
+                  <svg className={`w-3.5 h-3.5 transition-transform duration-200 ${filtersOpen ? 'rotate-180' : ''}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+                    <path d="M6 9l6 6 6-6" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
                 </button>
               </div>
 
@@ -534,13 +574,17 @@ export default function Customer() {
                       <button
                         type="button"
                         onClick={() => setCollapsed(p => ({ ...p, [c.id]: !p[c.id] }))}
-                        className="w-full flex items-center justify-between py-1.5 text-left"
+                        className="w-full flex items-center justify-between py-2 text-left group"
                       >
                         <div className="flex items-center gap-2">
                           <h2 className="font-heading font-semibold text-base text-ink">{name(c)} ({c.items.length})</h2>
                           {c.station === 'BAR' && <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200">BAR</span>}
                         </div>
-                        <span className="text-slate-500 text-sm">{isClosed ? '⌄' : '⌃'}</span>
+                        <span className="w-7 h-7 rounded-full bg-slate-100 group-hover:bg-slate-200/70 grid place-items-center text-slate-600 transition">
+                          <svg className={`w-4 h-4 transition-transform duration-200 ${isClosed ? '' : 'rotate-180'}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+                            <path d="M6 9l6 6 6-6" strokeLinecap="round" strokeLinejoin="round" />
+                          </svg>
+                        </span>
                       </button>
 
                       {!isClosed && (

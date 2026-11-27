@@ -345,6 +345,11 @@ export function TableDrawer({ tableId, onClose }) {
   const [sub, setSub] = useState(null);
   const [qr, setQr] = useState(null);
   const [change, setChange] = useState(null);
+  const [showTimeline, setShowTimeline] = useState(false);
+  const [releaseOpen, setReleaseOpen] = useState(false);
+  const [releaseReason, setReleaseReason] = useState('Guest left / Clear table');
+  const [reopenOpen, setReopenOpen] = useState(false);
+  const [reopenReason, setReopenReason] = useState('Add more items');
 
   const load = useCallback(() => api(`/api/staff/tables/${tableId}`).then(setD).catch(e => push(errMsg(e), 'error')), [tableId]);
   useEffect(() => { load(); }, [load]);
@@ -370,159 +375,295 @@ export function TableDrawer({ tableId, onClose }) {
   if (!d) return null;
   const pv = d.preview;
   const guestUrl = d.table.qr_token ? `${window.location.origin}/t/${d.table.slug}/${d.table.qr_token}` : null;
+  const itemStatusBadge = {
+    NEW: 'bg-blue-50 text-blue-700 border-blue-200',
+    PREPARING: 'bg-amber-50 text-amber-700 border-amber-200',
+    READY: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+    SERVED: 'bg-slate-100 text-slate-600 border-slate-200',
+    CANCELLED: 'bg-red-50 text-red-500 border-red-200',
+  };
 
   return (
-    <Modal title={`Table ${d.table.number} · ${d.table.floor || 'Ground Floor'} · ${d.table.area || 'Main Hall'} · ${d.table.state.replace('_', ' ')}`} onClose={onClose} wide>
-      {guestUrl && (
-        <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-50 rounded-xl px-3 py-2 mb-3 text-xs">
-          <span className="text-slate-500 truncate">Customer QR URL: <b className="text-ink">/t/{d.table.slug}/{d.table.qr_token.slice(0, 10)}…</b></span>
-          <div className="flex gap-2">
-            <button className="btn btn-ghost !py-1 !min-h-[32px] text-xs" onClick={() => { navigator.clipboard?.writeText(guestUrl); push('QR link copied', 'ok'); }}>Copy QR Link</button>
-            <a href={guestUrl} target="_blank" rel="noreferrer" className="btn btn-ghost !py-1 !min-h-[32px] text-xs">Open Customer Menu</a>
-          </div>
+    <Modal title={`Table ${d.table.number} · ${d.table.floor || 'Ground Floor'} · ${d.table.area || 'Main Hall'}`} onClose={onClose} wide>
+      {/* Top Info & QR Quick Bar */}
+      <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-3 mb-4 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <span className={`px-2.5 py-1 rounded-full font-semibold ${STATE_STYLE[d.table.state]}`}>
+            {d.table.state === 'AVAILABLE' ? '● Free' : d.table.state === 'OCCUPIED' ? '● Busy' : d.table.state === 'BILL_PENDING' ? '● Bill Pending' : 'Disabled'}
+          </span>
+          {d.session && (
+            <span className="text-slate-500 font-medium">
+              Session #{d.session.id} · {d.orders.length} order(s)
+            </span>
+          )}
         </div>
-      )}
+        {guestUrl && (
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              className="btn btn-ghost !py-1.5 !px-3 !min-h-[34px] text-xs"
+              onClick={() => { navigator.clipboard?.writeText(guestUrl); push('QR link copied', 'ok'); }}
+            >
+              Copy QR Link
+            </button>
+            <a href={guestUrl} target="_blank" rel="noreferrer" className="btn btn-ghost !py-1.5 !px-3 !min-h-[34px] text-xs">
+              Open Guest Menu ↗
+            </a>
+          </div>
+        )}
+      </div>
 
       {change != null && (
-        <div className="rounded-xl bg-green-50 p-4 text-center mb-3">
-          <div className="text-sm">Return change</div>
-          <div className="font-heading text-3xl font-bold text-free">{money(change)}</div>
-          <button className="btn btn-primary mt-3" onClick={onClose}>Done</button>
+        <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-4 text-center mb-4">
+          <div className="text-xs font-medium text-emerald-700 uppercase">Return Change</div>
+          <div className="font-heading text-3xl font-bold text-emerald-700 mt-0.5">{money(change)}</div>
+          <button className="btn btn-primary mt-3 px-6" onClick={onClose}>Done</button>
         </div>
       )}
 
       {!d.session ? (
-        <div className="py-4 flex flex-wrap items-center justify-between gap-3">
-          <p className="text-slate-500">No active session on this table.</p>
-          {canOrder && <button className="btn btn-primary" onClick={() => setMenu(true)}>+ Take Order (Captain Menu)</button>}
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div className="font-semibold text-sm text-ink">Table is Available</div>
+            <p className="text-xs text-slate-500 mt-0.5">No active guests on this table yet. Take an order directly or scan the QR.</p>
+          </div>
+          {canOrder && <button className="btn btn-primary" onClick={() => setMenu(true)}>+ Take Order (Menu)</button>}
         </div>
       ) : (
-        <div className="grid md:grid-cols-2 gap-4">
-          <div>
-            <div className="flex items-center justify-between mb-2">
-              <h4 className="font-semibold">Orders</h4>
-              {d.session.status === 'OPEN' && canOrder && <button className="btn btn-ghost !py-1.5" onClick={() => setMenu(true)}>+ Add order</button>}
-            </div>
-            <div className="space-y-2 max-h-72 overflow-y-auto">
-              {d.orders.map(o => (
-                <div key={o.id} className="rounded-xl border p-2">
-                  <div className="text-xs text-slate-400">#{o.id} · {o.source} · {new Date(o.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</div>
-                  {o.notes && <div className="text-xs text-amber-700 mt-0.5">Note: {o.notes}</div>}
-                  {o.items.map(i => (
-                    <div key={i.id} className={`flex items-start gap-2 text-sm py-1 ${i.status === 'CANCELLED' ? 'line-through text-slate-400' : ''}`}>
-                      <div className="flex-1 min-w-0">
-                        <div>{i.qty}× {i.name}</div>
-                        {i.options?.length > 0 && <div className="text-[11px] text-slate-400">{i.options.map(x => x.name).join(', ')}</div>}
-                        {i.notes && <div className="text-[11px] text-amber-600">“{i.notes}”</div>}
-                      </div>
-                      <span className="text-[11px] px-1.5 rounded bg-slate-100">{i.status}</span>
-                      <span className="w-14 text-right">{money(i.line_total)}</span>
-                      {i.status !== 'CANCELLED' && d.session.status === 'OPEN' && <button className="text-pend px-1" onClick={() => cancelItem(i)}>✕</button>}
+        <div className="grid md:grid-cols-2 gap-4 items-start">
+          {/* LEFT COLUMN: Orders & Timeline */}
+          <div className="space-y-3">
+            <div className="rounded-2xl border border-slate-200 bg-white p-3.5 space-y-3">
+              <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
+                <h4 className="font-heading font-semibold text-sm text-ink">Orders ({d.orders.length})</h4>
+                {d.session.status === 'OPEN' && canOrder && (
+                  <button className="btn btn-primary !py-1.5 !px-3 !min-h-[34px] text-xs" onClick={() => setMenu(true)}>+ Add Items</button>
+                )}
+              </div>
+
+              <div className="space-y-2.5 max-h-80 overflow-y-auto pr-0.5">
+                {d.orders.map(o => (
+                  <div key={o.id} className="rounded-xl border border-slate-200/80 bg-slate-50/60 p-2.5 space-y-1.5">
+                    <div className="flex items-center justify-between text-[11px] text-slate-500">
+                      <span className="font-semibold text-ink">Order #{o.id} · {o.source === 'STAFF' ? 'Staff' : 'QR Guest'}</span>
+                      <span>{new Date(o.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
                     </div>
-                  ))}
-                </div>
-              ))}
+                    {o.notes && <div className="text-xs text-amber-800 bg-amber-50 rounded-lg px-2 py-1">📝 {o.notes}</div>}
+                    <div className="divide-y divide-slate-200/60">
+                      {o.items.map(i => (
+                        <div key={i.id} className={`flex items-center justify-between gap-2 text-xs sm:text-sm py-1.5 ${i.status === 'CANCELLED' ? 'line-through text-slate-400' : ''}`}>
+                          <div className="flex-1 min-w-0">
+                            <div className="font-medium text-ink truncate">{i.qty}× {i.name}</div>
+                            {i.options?.length > 0 && <div className="text-[11px] text-slate-400">{i.options.map(x => x.name).join(', ')}</div>}
+                            {i.notes && <div className="text-[11px] text-amber-600">“{i.notes}”</div>}
+                          </div>
+                          <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border shrink-0 ${itemStatusBadge[i.status] || 'bg-slate-100'}`}>
+                            {i.status}
+                          </span>
+                          <span className="w-16 text-right font-semibold tabular-nums shrink-0">{money(i.line_total)}</span>
+                          {i.status !== 'CANCELLED' && d.session.status === 'OPEN' && (
+                            <button
+                              type="button"
+                              title="Cancel item"
+                              className="w-6 h-6 rounded-md text-red-500 hover:bg-red-50 grid place-items-center shrink-0"
+                              onClick={() => cancelItem(i)}
+                            >
+                              ✕
+                            </button>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
             </div>
-            <h4 className="font-semibold mt-3 mb-1">Timeline</h4>
-            <ul className="text-xs text-slate-500 space-y-0.5 max-h-28 overflow-y-auto">
-              {d.timeline.map((x, i) => <li key={i}>{new Date(x.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · {x.text}</li>)}
-            </ul>
+
+            {/* Collapsible Timeline */}
+            <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden">
+              <button
+                type="button"
+                onClick={() => setShowTimeline(s => !s)}
+                className="w-full px-3.5 py-2.5 flex items-center justify-between text-xs font-semibold text-slate-600 hover:bg-slate-50"
+              >
+                <span>⏱ Activity Timeline ({d.timeline.length})</span>
+                <span>{showTimeline ? '▴' : '▾'}</span>
+              </button>
+              {showTimeline && (
+                <ul className="px-3.5 pb-3 pt-1 text-xs text-slate-500 space-y-1 max-h-32 overflow-y-auto border-t border-slate-100">
+                  {d.timeline.map((x, i) => (
+                    <li key={i} className="flex gap-2">
+                      <span className="text-slate-400 shrink-0">{new Date(x.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                      <span>{x.text}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
           </div>
 
+          {/* RIGHT COLUMN: Billing, Payment & Table Controls */}
           <div className="space-y-3">
             {canBill && (!bill ? (
-              <div className="rounded-xl bg-slate-50 p-3">
-                <div className="flex justify-between text-sm"><span>Subtotal</span><span>{money(pv.subtotal)}</span></div>
-                <div className="flex justify-between text-sm"><span>Tax + service</span><span>{money(pv.tax + pv.service_charge)}</span></div>
-                <div className="flex justify-between font-semibold"><span>Estimated total</span><span>{money(pv.total)}</span></div>
-                <div className="grid grid-cols-2 gap-2 mt-3">
-                  <Field label="Discount (₹)"><input className="input" inputMode="decimal" value={disc} onChange={e => setDisc(e.target.value)} /></Field>
-                  <Field label="Tip (₹)"><input className="input" inputMode="decimal" value={tip} onChange={e => setTip(e.target.value)} /></Field>
+              <div className="rounded-2xl border border-slate-200 bg-white p-3.5 space-y-3">
+                <h4 className="font-heading font-semibold text-sm text-ink pb-2 border-b border-slate-100">Running Bill Estimate</h4>
+                <div className="space-y-1.5 text-sm">
+                  <R l="Subtotal" v={pv.subtotal} />
+                  <R l="Tax + Service" v={pv.tax + pv.service_charge} />
+                  <div className="pt-1.5 border-t border-slate-100">
+                    <R l="Estimated Total" v={pv.total} b />
+                  </div>
                 </div>
-                <button className="btn btn-primary w-full" disabled={busy || d.session.status !== 'OPEN' || !pv.subtotal} onClick={() => run(() => P(`/api/staff/tables/${tableId}/bill`, { discount: +disc || 0, tip: +tip || 0 }), 'Bill generated')}>Generate bill</button>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <Field label="Discount (₹)"><input className="input !min-h-[38px]" inputMode="decimal" placeholder="0" value={disc} onChange={e => setDisc(e.target.value)} /></Field>
+                  <Field label="Tip (₹)"><input className="input !min-h-[38px]" inputMode="decimal" placeholder="0" value={tip} onChange={e => setTip(e.target.value)} /></Field>
+                </div>
+                <button className="btn btn-primary w-full" disabled={busy || d.session.status !== 'OPEN' || !pv.subtotal} onClick={() => run(() => P(`/api/staff/tables/${tableId}/bill`, { discount: +disc || 0, tip: +tip || 0 }), 'Bill generated')}>
+                  🧾 Generate Bill
+                </button>
               </div>
             ) : (
-              <>
-                <div className="rounded-xl bg-slate-50 p-3 text-sm space-y-0.5">
-                  <div className="font-semibold">{bill.bill_number} · v{bill.version}</div>
+              <div className="rounded-2xl border border-slate-200 bg-white p-3.5 space-y-3">
+                <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+                  <h4 className="font-heading font-semibold text-sm text-ink">Bill {bill.bill_number}</h4>
+                  <span className="text-[11px] px-2 py-0.5 rounded-full bg-red-50 text-red-700 font-semibold">Pending · v{bill.version}</span>
+                </div>
+
+                <div className="text-sm space-y-1">
                   <R l="Subtotal" v={bill.subtotal} />
                   {bill.discount > 0 && <R l="Discount" v={-bill.discount} />}
                   {bill.service_charge > 0 && <R l="Service" v={bill.service_charge} />}
                   <R l="Tax" v={bill.tax} />
                   {bill.tip > 0 && <R l="Tip" v={bill.tip} />}
-                  <R l="Total" v={bill.total} b />
-                  <R l="Paid" v={bill.paid_amount} />
-                  <R l="Balance" v={balance} b />
-                  <div className="flex gap-2 pt-2">
-                    <input className="input" placeholder="Discount ₹" inputMode="decimal" value={disc} onChange={e => setDisc(e.target.value)} />
-                    <button className="btn btn-ghost" disabled={busy || !disc} onClick={() => run(() => P(`/api/staff/bills/${bill.id}`, { discount: +disc }, 'PATCH'), 'Discount updated')}>Apply</button>
+                  <div className="pt-1.5 border-t border-slate-100 space-y-1">
+                    <R l="Total" v={bill.total} b />
+                    {bill.paid_amount > 0 && <R l="Paid" v={bill.paid_amount} />}
+                    <div className="flex justify-between font-heading font-bold text-base text-ink pt-1 border-t border-slate-100">
+                      <span>Balance Due</span>
+                      <span className="text-brand">{money(balance)}</span>
+                    </div>
                   </div>
                 </div>
 
-                <div className="rounded-xl border p-3">
-                  <div className="flex gap-2 mb-2">
-                    {['CASH', 'ONLINE', 'CARD'].map(m => (
-                      <button key={m} className={`btn flex-1 !py-2 ${mode === m ? 'btn-primary' : 'btn-ghost'}`} onClick={() => setMode(m)}>
-                        {m === 'ONLINE' ? 'UPI/Online' : m}
+                <div className="flex gap-2 items-center pt-1">
+                  <input className="input !min-h-[38px] text-xs flex-1" placeholder="Apply discount ₹" inputMode="decimal" value={disc} onChange={e => setDisc(e.target.value)} />
+                  <button className="btn btn-ghost !min-h-[38px] !py-1.5 !px-3.5 text-xs shrink-0" disabled={busy || !disc} onClick={() => run(() => P(`/api/staff/bills/${bill.id}`, { discount: +disc }, 'PATCH'), 'Discount updated')}>
+                    Apply
+                  </button>
+                </div>
+
+                <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-3 space-y-2.5">
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {[['CASH', '💵 Cash'], ['ONLINE', '📱 UPI'], ['CARD', '💳 Card']].map(([m, label]) => (
+                      <button
+                        key={m}
+                        type="button"
+                        className={`btn !min-h-[36px] !py-1.5 !px-2 text-xs ${mode === m ? 'btn-primary' : 'btn-ghost'}`}
+                        onClick={() => setMode(m)}
+                      >
+                        {label}
                       </button>
                     ))}
                   </div>
                   <div className="grid grid-cols-2 gap-2">
-                    <Field label="Amount"><input className="input" inputMode="decimal" value={amt} onChange={e => setAmt(e.target.value)} /></Field>
+                    <Field label="Amount (₹)"><input className="input !min-h-[38px] !bg-white" inputMode="decimal" value={amt} onChange={e => setAmt(e.target.value)} /></Field>
                     {mode === 'CASH'
-                      ? <Field label="Cash received"><input className="input" inputMode="decimal" value={recv} onChange={e => setRecv(e.target.value)} placeholder={amt} /></Field>
-                      : <Field label="Txn reference"><input className="input" value={ref} onChange={e => setRef(e.target.value)} /></Field>}
+                      ? <Field label="Cash Received"><input className="input !min-h-[38px] !bg-white" inputMode="decimal" value={recv} onChange={e => setRecv(e.target.value)} placeholder={amt} /></Field>
+                      : <Field label="UTR / Txn Ref"><input className="input !min-h-[38px] !bg-white" placeholder="Required" value={ref} onChange={e => setRef(e.target.value)} /></Field>}
                   </div>
-                  {mode === 'CASH' && +recv > +amt && <p className="text-sm text-free mb-2">Change: {money(+recv - +amt)}</p>}
-                  <button className="btn btn-green w-full" disabled={busy || !+amt || (mode !== 'CASH' && !ref)} onClick={pay}>Confirm payment</button>
-                  <button className="btn btn-ghost w-full mt-2" disabled={busy} onClick={showQr}>Show payment QR (exact {money(balance)})</button>
+                  {mode === 'CASH' && +recv > +amt && <p className="text-xs font-semibold text-emerald-700">Return change: {money(+recv - +amt)}</p>}
+                  <div className="grid grid-cols-1 gap-2">
+                    <button className="btn btn-green w-full !min-h-[40px]" disabled={busy || !+amt || (mode !== 'CASH' && !ref)} onClick={pay}>
+                      ✓ Confirm Payment ({money(+amt || 0)})
+                    </button>
+                    <button className="btn btn-ghost w-full !min-h-[38px] text-xs" disabled={busy} onClick={showQr}>
+                      📱 Show Exact Bill UPI QR ({money(balance)})
+                    </button>
+                  </div>
                   {qr && (
-                    <div className="text-center mt-3 p-3 rounded-xl bg-slate-50">
-                      <img src={qr.img} alt="pay" className="mx-auto rounded-xl border bg-white p-1" />
-                      <p className="text-xs text-slate-600 mt-1.5 font-medium">{money(qr.amount)} {qr.upiId ? `→ ${qr.upiId}` : ''}</p>
-                      <p className="text-[11px] text-slate-500">{qr.directUpi ? 'Customer scans with PhonePe / GPay / UPI, then confirm Online above.' : 'Confirms automatically on webhook'}</p>
+                    <div className="text-center mt-2 p-3 rounded-xl bg-white border border-slate-200">
+                      <img src={qr.img} alt="pay" className="mx-auto w-44 h-44 rounded-lg border p-1" />
+                      <p className="text-xs text-ink mt-1.5 font-semibold">{money(qr.amount)} {qr.upiId ? `→ ${qr.upiId}` : ''}</p>
+                      <p className="text-[11px] text-slate-500 mt-0.5">{qr.directUpi ? 'Scan with PhonePe / GPay / Paytm, then tap Confirm Payment above.' : 'Auto-confirms on gateway'}</p>
                       {qr.url.includes('/mock-pay/') && (
-                        <button className="btn btn-ghost mt-2" onClick={() => run(() => P('/api/dev/mock-pay', { providerOrderId: qr.providerOrderId }), 'DEV: simulated')}>
-                          Simulate payment (dev)
+                        <button className="btn btn-ghost !min-h-[34px] text-xs mt-2" onClick={() => run(() => P('/api/dev/mock-pay', { providerOrderId: qr.providerOrderId }), 'DEV: simulated')}>
+                          Simulate Payment (Dev)
                         </button>
                       )}
                     </div>
                   )}
                 </div>
 
-                <div className="flex gap-2 flex-wrap">
-                  <button className="btn btn-ghost" onClick={() => openFile(`/api/staff/bills/${bill.id}/pdf`)}>🖨 Print bill</button>
-                  {canMgr && <button className="btn btn-ghost" onClick={() => { const reason = prompt('Reason to reopen bill'); if (reason) run(() => P(`/api/staff/bills/${bill.id}/reopen`, { reason }), 'Bill reopened'); }}>Reopen bill</button>}
+                <div className="grid grid-cols-2 gap-2">
+                  <button className="btn btn-ghost !min-h-[38px] text-xs" onClick={() => openFile(`/api/staff/bills/${bill.id}/pdf`)}>🖨 Print Bill</button>
+                  {canMgr ? (
+                    <button className="btn btn-ghost !min-h-[38px] text-xs" onClick={() => setReopenOpen(o => !o)}>🔓 Reopen Bill</button>
+                  ) : <div />}
                 </div>
-              </>
+
+                {reopenOpen && canMgr && (
+                  <div className="rounded-xl bg-amber-50 border border-amber-200 p-2.5 flex gap-2 items-center">
+                    <input className="input !min-h-[36px] !py-1 text-xs flex-1 !bg-white" placeholder="Reason to reopen" value={reopenReason} onChange={e => setReopenReason(e.target.value)} />
+                    <button
+                      type="button"
+                      className="btn btn-primary !min-h-[36px] !py-1 !px-3 text-xs shrink-0"
+                      disabled={busy || reopenReason.trim().length < 3}
+                      onClick={() => run(() => P(`/api/staff/bills/${bill.id}/reopen`, { reason: reopenReason.trim() }), 'Bill reopened').then(() => setReopenOpen(false))}
+                    >
+                      Reopen
+                    </button>
+                  </div>
+                )}
+              </div>
             ))}
 
-            {canMgr && d.session && (
-              <div className="flex gap-2 flex-wrap">
-                <button className="btn btn-ghost" onClick={() => setSub('transfer')}>Transfer table</button>
-                <button className="btn btn-ghost" onClick={() => setSub('merge')}>Merge table</button>
-              </div>
-            )}
+            {/* Clean Aligned Table Controls (Transfer + Release, NO Merge) */}
             {(canMgr || canBill) && d.session && (
-              <button
-                className="btn btn-danger w-full"
-                disabled={busy}
-                onClick={() => {
-                  const reason = prompt(`Clear & release Table ${d.table.number} back to AVAILABLE? Enter reason (e.g. Guest walked out, Test order):`);
-                  if (reason && reason.trim().length >= 2) {
-                    run(() => P(`/api/staff/tables/${tableId}/release`, { reason: reason.trim() }), `Table ${d.table.number} released ✓`).then(r => r && onClose());
-                  }
-                }}
-              >
-                Clear / Release Table (Make Available)
-              </button>
+              <div className="rounded-2xl border border-slate-200 bg-white p-3 space-y-2.5">
+                <div className={`grid ${canMgr ? 'grid-cols-2' : 'grid-cols-1'} gap-2`}>
+                  {canMgr && (
+                    <button className="btn btn-ghost !min-h-[38px] text-xs" onClick={() => setSub('transfer')}>
+                      ⇄ Transfer Table
+                    </button>
+                  )}
+                  <button
+                    className="btn !min-h-[38px] text-xs border border-red-200 bg-red-50 text-red-700 hover:bg-red-100"
+                    disabled={busy}
+                    onClick={() => setReleaseOpen(r => !r)}
+                  >
+                    ✕ Clear / Release Table
+                  </button>
+                </div>
+
+                {releaseOpen && (
+                  <div className="rounded-xl bg-red-50/70 border border-red-200 p-2.5 space-y-2">
+                    <div className="text-[11px] font-semibold text-red-800">Release Table {d.table.number} back to Available:</div>
+                    <div className="flex gap-2">
+                      <input
+                        className="input !min-h-[36px] !py-1 text-xs flex-1 !bg-white"
+                        placeholder="Reason (e.g. Guest walked out)"
+                        value={releaseReason}
+                        onChange={e => setReleaseReason(e.target.value)}
+                      />
+                      <button
+                        type="button"
+                        className="btn btn-danger !min-h-[36px] !py-1 !px-3 text-xs shrink-0"
+                        disabled={busy || releaseReason.trim().length < 2}
+                        onClick={() => run(() => P(`/api/staff/tables/${tableId}/release`, { reason: releaseReason.trim() }), `Table ${d.table.number} released ✓`).then(r => r && onClose())}
+                      >
+                        Confirm
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
             )}
           </div>
         </div>
       )}
 
-      {menu && <OrderPicker tableId={tableId} tableLabel={`Table ${d.table.number} (${d.table.area || 'Main Hall'})`} onClose={() => { setMenu(false); load(); }} />}
-      {sub && <TablePick mode={sub} from={tableId} onClose={() => { setSub(null); onClose(); }} />}
+      {menu && <OrderPicker tableId={tableId} tableLabel={`Table ${d.table.number} (${d.table.floor || 'Ground Floor'} · ${d.table.area || 'Main Hall'})`} onClose={() => { setMenu(false); load(); }} />}
+      {sub && <TablePick mode="transfer" from={tableId} onClose={() => { setSub(null); onClose(); }} />}
     </Modal>
   );
 }
@@ -692,28 +833,29 @@ function StaffItemModal({ item, onClose, onAdd }) {
   );
 }
 
-function TablePick({ mode, from, onClose }) {
+function TablePick({ from, onClose }) {
   const push = useToast(s => s.push);
   const [tables, setTables] = useState([]);
   const [to, setTo] = useState('');
   useEffect(() => {
-    api('/api/staff/tables').then(t => setTables(t.filter(x => x.id !== from && (mode === 'transfer' ? x.state === 'AVAILABLE' : x.state === 'OCCUPIED')))).catch(e => push(errMsg(e), 'error'));
+    api('/api/staff/tables').then(t => setTables(t.filter(x => x.id !== from && x.state === 'AVAILABLE'))).catch(e => push(errMsg(e), 'error'));
   }, []);
   const go = async () => {
     try {
-      await api(`/api/staff/tables/${from}/${mode}`, { method: 'POST', body: mode === 'transfer' ? { toTableId: +to } : { intoTableId: +to } });
-      push('Done', 'ok');
+      await api(`/api/staff/tables/${from}/transfer`, { method: 'POST', body: { toTableId: +to } });
+      push('Table transferred ✓', 'ok');
       onClose();
     } catch (e) { push(errMsg(e), 'error'); }
   };
   return (
-    <Modal title={mode === 'transfer' ? 'Transfer to a free table' : 'Merge into table'} onClose={() => onClose()}>
-      <select className="input mb-3" value={to} onChange={e => setTo(e.target.value)}>
-        <option value="">Select table</option>
-        {tables.map(t => <option key={t.id} value={t.id}>Table {t.number} ({t.area || 'Main Hall'})</option>)}
-      </select>
-      {mode === 'merge' && <p className="text-xs text-slate-500 mb-3">Both tables must have no generated bill (reopen first).</p>}
-      <button className="btn btn-primary w-full" disabled={!to} onClick={go}>Confirm</button>
+    <Modal title="Transfer Orders to Another Table" onClose={() => onClose()}>
+      <Field label="Select Destination Free Table">
+        <select className="input" value={to} onChange={e => setTo(e.target.value)}>
+          <option value="">-- Choose free table --</option>
+          {tables.map(t => <option key={t.id} value={t.id}>Table {t.number} ({t.floor || 'Ground Floor'} · {t.area || 'Main Hall'})</option>)}
+        </select>
+      </Field>
+      <button className="btn btn-primary w-full" disabled={!to} onClick={go}>Confirm Transfer</button>
     </Modal>
   );
 }
