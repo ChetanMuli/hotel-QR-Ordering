@@ -4,7 +4,7 @@ import QRCode from 'qrcode';
 import { api, openFile, money, errMsg } from '../api.js';
 import { useAuth, useToast } from '../store.js';
 import { useSocket } from '../socket.js';
-import { Modal, STATE_STYLE, Field, VegDot } from '../ui.jsx';
+import { Modal, STATE_STYLE, Field, VegDot, floorRank, sortFloors } from '../ui.jsx';
 
 function useFloor() {
   const token = useAuth(s => s.accessToken);
@@ -53,10 +53,18 @@ export function Manager() {
   }, [view]);
 
   const C = counters || {};
-  const floors = ['ALL', ...new Set(tables.map(t => t.floor || 'Ground Floor'))];
+  const floors = ['ALL', ...sortFloors(new Set(tables.map(t => t.floor || 'Ground Floor')))];
   const floorFiltered = tables.filter(t => floor === 'ALL' || (t.floor || 'Ground Floor') === floor);
   const areas = ['ALL', ...new Set(floorFiltered.map(t => t.area || 'Main Hall'))];
-  const filteredTables = floorFiltered.filter(t => area === 'ALL' || (t.area || 'Main Hall') === area);
+  const filteredTables = [...floorFiltered]
+    .filter(t => area === 'ALL' || (t.area || 'Main Hall') === area)
+    .sort((a, b) => {
+      const fr = floorRank(a.floor) - floorRank(b.floor);
+      if (fr !== 0) return fr;
+      const ar = String(a.area || 'Main Hall').localeCompare(String(b.area || 'Main Hall'));
+      if (ar !== 0) return ar;
+      return String(a.number).localeCompare(String(b.number), undefined, { numeric: true });
+    });
   const groupKeys = [...new Set(filteredTables.map(t => `${t.floor || 'Ground Floor'} · ${t.area || 'Main Hall'}`))];
   const grouped = groupKeys.map(k => [k, filteredTables.filter(t => `${t.floor || 'Ground Floor'} · ${t.area || 'Main Hall'}` === k)]);
 

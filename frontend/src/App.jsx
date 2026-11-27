@@ -3,7 +3,7 @@ import { Routes, Route, Navigate, NavLink, useNavigate, useLocation, Outlet } fr
 import { useAuth, useToast } from './store.js';
 import { api } from './api.js';
 import { useSocket, beep } from './socket.js';
-import { Toasts } from './ui.jsx';
+import { Modal, Toasts } from './ui.jsx';
 import Login from './pages/Login.jsx';
 import Customer from './pages/Customer.jsx';
 import Kitchen from './pages/Kitchen.jsx';
@@ -55,6 +55,7 @@ function StaffLayout() {
   const [calls, setCalls] = useState([]);
   const [superHotels, setSuperHotels] = useState([]);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [confirmLogout, setConfirmLogout] = useState(false);
 
   useEffect(() => { setMobileNavOpen(false); }, [loc.pathname]);
 
@@ -205,7 +206,7 @@ function StaffLayout() {
 
         {renderSidebarLinks()}
 
-        <button className="mt-auto px-3 py-2 rounded-xl text-sm text-left font-medium text-slate-500 hover:bg-red-50 hover:text-red-600 transition" onClick={() => { logout(); nav('/login'); }}>
+        <button className="mt-auto px-3 py-2 rounded-xl text-sm text-left font-medium text-slate-500 hover:bg-red-50 hover:text-red-600 transition" onClick={() => setConfirmLogout(true)}>
           ↩ Logout
         </button>
       </aside>
@@ -224,7 +225,7 @@ function StaffLayout() {
             {renderSidebarLinks(() => setMobileNavOpen(false))}
             <button
               className="mt-auto pt-3 border-t border-slate-100 px-3 py-2.5 rounded-xl text-sm text-left font-semibold text-red-600 hover:bg-red-50"
-              onClick={() => { setMobileNavOpen(false); logout(); nav('/login'); }}
+              onClick={() => { setMobileNavOpen(false); setConfirmLogout(true); }}
             >
               ↩ Logout
             </button>
@@ -232,7 +233,7 @@ function StaffLayout() {
         </div>
       )}
 
-      <main className="flex-1 min-w-0 pb-20 md:pb-6">
+      <main className="flex-1 min-w-0 pb-24 md:pb-6">
         {calls.length > 0 && (
           <div className="bg-amber-50/90 border-b border-amber-200 px-3 md:px-5 py-2 flex flex-wrap items-center gap-2 print:hidden">
             <span className="text-xs font-bold text-amber-900 uppercase tracking-wide">🔔 Live Alerts ({calls.length})</span>
@@ -259,28 +260,50 @@ function StaffLayout() {
         ) : <Outlet />}
       </main>
 
-      {/* Mobile Fixed Bottom Quick Nav */}
-      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-30 bg-white border-t border-slate-200 grid grid-cols-4 px-1 py-1.5 print:hidden">
+      {/* Mobile Fixed Bottom Quick Nav (Slightly larger touch-friendly bar) */}
+      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-30 bg-white border-t border-slate-200 grid grid-cols-4 px-1.5 py-2.5 pb-[calc(0.6rem+env(safe-area-inset-bottom))] shadow-[0_-2px_10px_rgba(15,23,42,0.04)] print:hidden">
         {mobileQuickLinks.map(([to, short, icon]) => (
           <NavLink
             key={to}
             to={to}
             end={to === '/super'}
-            className={({ isActive }) => `flex flex-col items-center justify-center gap-0.5 py-0.5 text-[11px] transition ${isActive ? 'text-brand font-semibold' : 'text-slate-500 font-medium'}`}
+            className={({ isActive }) => `flex flex-col items-center justify-center gap-1 py-0.5 text-xs transition ${isActive ? 'text-brand font-semibold' : 'text-slate-500 font-medium'}`}
           >
-            <span className="text-base leading-none">{icon}</span>
+            <span className="text-lg leading-none">{icon}</span>
             <span className="truncate max-w-full">{short}</span>
           </NavLink>
         ))}
         <button
           type="button"
           onClick={() => setMobileNavOpen(true)}
-          className="flex flex-col items-center justify-center gap-0.5 py-0.5 text-[11px] text-slate-500 font-medium"
+          className="flex flex-col items-center justify-center gap-1 py-0.5 text-xs text-slate-500 font-medium"
         >
-          <span className="text-base leading-none">☰</span>
+          <span className="text-lg leading-none">☰</span>
           <span>More</span>
         </button>
       </nav>
+
+      {confirmLogout && (
+        <Modal title="Confirm Logout" onClose={() => setConfirmLogout(false)}>
+          <div className="space-y-4">
+            <p className="text-sm text-slate-600">
+              Are you sure you want to log out from <b>{isSuper ? 'SaaS Super Admin' : (hotel?.name || 'your account')}</b>?
+            </p>
+            <div className="grid grid-cols-2 gap-2.5">
+              <button type="button" className="btn btn-ghost" onClick={() => setConfirmLogout(false)}>
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn btn-danger"
+                onClick={() => { setConfirmLogout(false); logout(); nav('/login'); }}
+              >
+                Yes, Logout
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }

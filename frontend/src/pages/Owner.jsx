@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import QRCode from 'qrcode';
 import { api, BASE, openFile, money, errMsg } from '../api.js';
 import { useAuth, useToast } from '../store.js';
-import { Modal, Field, VegDot, STATE_STYLE } from '../ui.jsx';
+import { Modal, Field, VegDot, STATE_STYLE, floorRank, sortFloors } from '../ui.jsx';
 
 const DEFAULT_FLOORS = ['Ground Floor', '1st Floor', '2nd Floor', '3rd Floor', 'Rooftop', 'Basement'];
 const DEFAULT_AREAS = ['Main Hall', 'AC Hall', 'Non-AC', 'Garden', 'Bar Lounge', 'Rooftop', 'Family Room', 'VIP'];
@@ -129,30 +129,44 @@ export function MenuAdmin() {
 
   const openEditItem = i => {
     const half = i.options?.find(o => o.type === 'VARIANT' && o.name === 'Half');
+    const ml30 = i.options?.find(o => o.type === 'VARIANT' && /30\s*ml/i.test(o.name));
+    const ml60 = i.options?.find(o => o.type === 'VARIANT' && /60\s*ml/i.test(o.name));
+    const ml90 = i.options?.find(o => o.type === 'VARIANT' && /90\s*ml/i.test(o.name));
+    const mlBottle = i.options?.find(o => o.type === 'VARIANT' && /bottle|750/i.test(o.name));
+    const catObj = cats?.find(c => c.id === i.category_id);
+    const isAlcohol = !!(ml30 || ml60 || ml90) || (catObj?.station === 'BAR' && /alcohol|bar|whisky|rum|vodka|gin|beer|wine|scotch|tequila/i.test(`${catObj?.name} ${i.name}`));
+    const isSoftDrink = !isAlcohol && (catObj?.station === 'BAR' || /juice|cold|soda|shake|lassi|chaas|coffee|tea|mocktail/i.test(`${catObj?.name} ${i.name}`));
     setShowLangs(!!(i.name_mr || i.name_hi));
     setEdit({
       ...i,
       is_veg: !!i.is_veg,
       is_bestseller: !!i.is_bestseller,
       spice_level: i.spice_level || '',
+      item_kind: isAlcohol ? 'ALCOHOL' : isSoftDrink ? 'SOFT_DRINK' : 'FOOD',
       has_half_full: !!half,
       half_price: half ? +(i.price + half.price_delta).toFixed(2) : Math.round(i.price * 0.65),
+      has_ml: !!(ml30 || ml60 || ml90),
+      price_30ml: ml30 ? +(i.price + ml30.price_delta).toFixed(2) : Math.round(i.price * 0.6),
+      price_60ml: ml60 ? +(i.price + ml60.price_delta).toFixed(2) : i.price,
+      price_90ml: ml90 ? +(i.price + ml90.price_delta).toFixed(2) : '',
+      price_bottle: mlBottle ? +(i.price + mlBottle.price_delta).toFixed(2) : '',
     });
   };
 
   const saveItem = async () => {
-    if (!edit.name?.trim()) { toast('Dish name is required', 'error'); return; }
+    if (!edit.name?.trim()) { toast('Dish / Drink name is required', 'error'); return; }
     try {
+      const basePrice = edit.item_kind === 'ALCOHOL' && edit.has_ml && +edit.price_60ml > 0 ? +edit.price_60ml : +edit.price;
       const body = {
         category_id: edit.category_id,
         name: edit.name.trim(),
         name_mr: edit.name_mr?.trim() || null,
         name_hi: edit.name_hi?.trim() || null,
         description: edit.description?.trim() || null,
-        price: +edit.price,
-        is_veg: !!edit.is_veg,
+        price: basePrice,
+        is_veg: edit.item_kind === 'FOOD' ? !!edit.is_veg : true,
         is_bestseller: !!edit.is_bestseller,
-        spice_level: edit.spice_level || '',
+        spice_level: edit.item_kind === 'FOOD' ? (edit.spice_level || '') : '',
         image_url: edit.image_url || '',
         is_available: !!edit.is_available,
         sort_order: +edit.sort_order || 0,
@@ -160,7 +174,15 @@ export function MenuAdmin() {
       let itemId = edit.id;
       if (itemId) await api(`/api/owner/items/${itemId}`, { method: 'PUT', body });
       else itemId = (await api('/api/owner/items', { method: 'POST', body })).id;
-      if (edit.has_half_full || edit.options?.some(o => o.type === 'VARIANT' && ['Half', 'Full'].includes(o.name))) {
+
+      if (edit.item_kind === 'ALCOHOL' && edit.has_ml) {
+        const variants = [];
+        if (+edit.price_30ml > 0) variants.push({ name: '30 ml', price: +edit.price_30ml });
+        if (+edit.price_60ml > 0) variants.push({ name: '60 ml', price: +edit.price_60ml });
+        if (edit.price_90ml !== '' && +edit.price_90ml > 0) variants.push({ name: '90 ml', price: +edit.price_90ml });
+        if (edit.price_bottle !== '' && +edit.price_bottle > 0) variants.push({ name: 'Full Bottle', price: +edit.price_bottle });
+        await api(`/api/owner/items/${itemId}/variants`, { method: 'PUT', body: { variants } });
+      } else if (edit.item_kind === 'FOOD' && (edit.has_half_full || edit.options?.some(o => o.type === 'VARIANT' && ['Half', 'Full'].includes(o.name)))) {
         await api(`/api/owner/items/${itemId}/half-full`, { method: 'PUT', body: { enabled: !!edit.has_half_full, half_price: +edit.half_price || 0 } });
       }
       toast('Saved');
@@ -226,7 +248,20 @@ export function MenuAdmin() {
               <option value="">All categories</option>
               {cats?.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
-            <button className="btn btn-primary" disabled={!cats?.length} onClick={() => { setShowLangs(false); setEdit({ category_id: cats[0].id, name: '', name_mr: '', name_hi: '', description: '', price: 150, is_veg: true, is_bestseller: false, spice_level: '', image_url: '', is_available: true, sort_order: 0, has_half_full: false, half_price: 100 }); }}>+ Dish / Drink</button>
+            <button className="btn btn-primary" disabled={!cats?.length} onClick={() => {
+              const firstCat = cats[0];
+              const isBarCat = firstCat?.station === 'BAR';
+              const isAlc = isBarCat && /alcohol|bar|whisky|beer|wine/i.test(firstCat.name);
+              setShowLangs(false);
+              setEdit({
+                category_id: firstCat.id, name: '', name_mr: '', name_hi: '', description: '',
+                price: 150, is_veg: true, is_bestseller: false, spice_level: '', image_url: '',
+                is_available: true, sort_order: 0,
+                item_kind: isAlc ? 'ALCOHOL' : isBarCat ? 'SOFT_DRINK' : 'FOOD',
+                has_half_full: false, half_price: 100,
+                has_ml: isAlc, price_30ml: 140, price_60ml: 240, price_90ml: '', price_bottle: '',
+              });
+            }}>+ Dish / Drink</button>
           </div>
         </div>
         <table className="w-full zebra">
@@ -329,43 +364,130 @@ export function MenuAdmin() {
       {edit && (
         <Modal title={edit.id ? 'Edit Dish / Drink' : 'Add New Dish / Drink'} onClose={() => setEdit(null)}>
           <div className="mb-3">
-            <span className="label">Food Type (Required)</span>
-            <div className="grid grid-cols-2 gap-2">
-              <button type="button" onClick={() => setEdit({ ...edit, is_veg: true })} className={`btn !min-h-[42px] ${edit.is_veg ? 'bg-green-600 text-white' : 'btn-ghost'}`}>🟢 Veg</button>
-              <button type="button" onClick={() => setEdit({ ...edit, is_veg: false })} className={`btn !min-h-[42px] ${!edit.is_veg ? 'bg-red-600 text-white' : 'btn-ghost'}`}>🔴 Non-Veg</button>
+            <span className="label">Item Type</span>
+            <div className="grid grid-cols-3 gap-1.5">
+              {[
+                ['FOOD', '🍛 Food Dish'],
+                ['SOFT_DRINK', '🧃 Juice / Cold-Drinks'],
+                ['ALCOHOL', '🥃 Alcoholic (ml)'],
+              ].map(([k, lbl]) => (
+                <button
+                  key={k}
+                  type="button"
+                  onClick={() => {
+                    const next = { ...edit, item_kind: k };
+                    if (k === 'ALCOHOL') {
+                      next.has_ml = true;
+                      next.has_half_full = false;
+                      next.is_veg = true;
+                      next.spice_level = '';
+                      const barCat = cats?.find(c => c.station === 'BAR' && /alcohol|bar/i.test(c.name)) || cats?.find(c => c.station === 'BAR');
+                      if (barCat && !edit.id) next.category_id = barCat.id;
+                    } else if (k === 'SOFT_DRINK') {
+                      next.has_ml = false;
+                      next.has_half_full = false;
+                      next.is_veg = true;
+                      next.spice_level = '';
+                      const drinkCat = cats?.find(c => /juice|cold|drink|beverage/i.test(c.name) && !/alcohol/i.test(c.name)) || cats?.find(c => c.station === 'BAR');
+                      if (drinkCat && !edit.id) next.category_id = drinkCat.id;
+                    }
+                    setEdit(next);
+                  }}
+                  className={`btn !min-h-[38px] !py-1.5 !px-2 text-xs ${edit.item_kind === k ? 'btn-primary' : 'btn-ghost'}`}
+                >
+                  {lbl}
+                </button>
+              ))}
             </div>
           </div>
 
-          <Field label="Category"><select className="input" value={edit.category_id} onChange={e => setEdit({ ...edit, category_id: +e.target.value })}>{cats.map(c => <option key={c.id} value={c.id}>{c.station === 'BAR' ? '🍸 ' : '🍳 '}{c.name}</option>)}</select></Field>
-          <Field label="Dish / Drink Name"><input className="input" placeholder="e.g. Paneer Tikka, Kingfisher Beer" value={edit.name} onChange={e => setEdit({ ...edit, name: e.target.value })} /></Field>
+          {edit.item_kind === 'FOOD' && (
+            <div className="mb-3">
+              <span className="label">Food Type (Required)</span>
+              <div className="grid grid-cols-2 gap-2">
+                <button type="button" onClick={() => setEdit({ ...edit, is_veg: true })} className={`btn !min-h-[40px] ${edit.is_veg ? 'bg-emerald-600 text-white' : 'btn-ghost'}`}>🟢 Veg</button>
+                <button type="button" onClick={() => setEdit({ ...edit, is_veg: false })} className={`btn !min-h-[40px] ${!edit.is_veg ? 'bg-red-600 text-white' : 'btn-ghost'}`}>🔴 Non-Veg</button>
+              </div>
+            </div>
+          )}
+
+          <Field label="Category">
+            <select
+              className="input"
+              value={edit.category_id}
+              onChange={e => {
+                const cid = +e.target.value;
+                const c = cats.find(x => x.id === cid);
+                const next = { ...edit, category_id: cid };
+                if (c?.station === 'BAR' && /alcohol|bar/i.test(c.name) && edit.item_kind === 'FOOD') {
+                  next.item_kind = 'ALCOHOL'; next.has_ml = true; next.has_half_full = false;
+                } else if (c?.station === 'BAR' && /juice|cold|drink/i.test(c.name) && edit.item_kind === 'FOOD') {
+                  next.item_kind = 'SOFT_DRINK'; next.has_ml = false; next.has_half_full = false;
+                }
+                setEdit(next);
+              }}
+            >
+              {cats.map(c => <option key={c.id} value={c.id}>{c.station === 'BAR' ? '🍸 ' : '🍳 '}{c.name}</option>)}
+            </select>
+          </Field>
+          <Field label={edit.item_kind === 'ALCOHOL' ? 'Alcohol / Liquor Name' : edit.item_kind === 'SOFT_DRINK' ? 'Juice / Cold-Drink Name' : 'Dish Name'}>
+            <input className="input" placeholder={edit.item_kind === 'ALCOHOL' ? 'e.g. Black Dog Whisky, Old Monk, Kingfisher' : edit.item_kind === 'SOFT_DRINK' ? 'e.g. Fresh Orange Juice, Sprite, Cold Coffee' : 'e.g. Paneer Tikka, Butter Chicken'} value={edit.name} onChange={e => setEdit({ ...edit, name: e.target.value })} />
+          </Field>
           <Field label="Description (Optional)"><input className="input" placeholder="Short description for guests…" value={edit.description || ''} onChange={e => setEdit({ ...edit, description: e.target.value })} /></Field>
 
-          <ImagePicker label="Dish Photo (Optional)" value={edit.image_url || ''} onChange={url => setEdit({ ...edit, image_url: url })} />
+          <ImagePicker label="Photo (Optional)" value={edit.image_url || ''} onChange={url => setEdit({ ...edit, image_url: url })} />
 
-          <div className="grid grid-cols-2 gap-2">
-            <Field label={edit.has_half_full ? 'Full Price (₹)' : 'Price (₹)'}><input className="input" type="number" min="0" value={edit.price} onChange={e => setEdit({ ...edit, price: +e.target.value })} /></Field>
-            <Field label="Spice Level">
-              <select className="input" value={edit.spice_level || ''} onChange={e => setEdit({ ...edit, spice_level: e.target.value })}>
-                <option value="">None / Not applicable</option>
-                <option value="Mild">Mild</option>
-                <option value="Medium">Medium</option>
-                <option value="Spicy">Spicy</option>
-              </select>
-            </Field>
-          </div>
-
-          <div className="rounded-xl bg-slate-50 p-3 mb-3 space-y-2">
-            <label className="flex items-center gap-2 text-sm font-medium cursor-pointer">
-              <input type="checkbox" checked={!!edit.has_half_full} onChange={e => setEdit({ ...edit, has_half_full: e.target.checked })} />
-              Offer Half &amp; Full portions
-            </label>
-            {edit.has_half_full && (
+          {edit.item_kind === 'ALCOHOL' ? (
+            <div className="rounded-xl bg-purple-50/70 border border-purple-200 p-3 mb-3 space-y-2.5">
+              <label className="flex items-center gap-2 text-sm font-semibold text-purple-950 cursor-pointer">
+                <input type="checkbox" checked={!!edit.has_ml} onChange={e => setEdit({ ...edit, has_ml: e.target.checked })} />
+                🥃 Enable Peg / ml Sizing (30 ml / 60 ml / 90 ml / Bottle)
+              </label>
+              {edit.has_ml ? (
+                <div className="grid grid-cols-2 gap-2">
+                  <Field label="30 ml Rate (₹)"><input className="input !bg-white !min-h-[38px]" type="number" min="0" value={edit.price_30ml} onChange={e => setEdit({ ...edit, price_30ml: e.target.value })} /></Field>
+                  <Field label="60 ml Rate (₹)"><input className="input !bg-white !min-h-[38px]" type="number" min="0" value={edit.price_60ml} onChange={e => setEdit({ ...edit, price_60ml: e.target.value, price: +e.target.value })} /></Field>
+                  <Field label="90 ml Rate (Optional ₹)"><input className="input !bg-white !min-h-[38px]" type="number" min="0" placeholder="Optional" value={edit.price_90ml} onChange={e => setEdit({ ...edit, price_90ml: e.target.value })} /></Field>
+                  <Field label="Full Bottle (Optional ₹)"><input className="input !bg-white !min-h-[38px]" type="number" min="0" placeholder="Optional" value={edit.price_bottle} onChange={e => setEdit({ ...edit, price_bottle: e.target.value })} /></Field>
+                </div>
+              ) : (
+                <Field label="Single Peg / Pint / Bottle Price (₹)"><input className="input !bg-white" type="number" min="0" value={edit.price} onChange={e => setEdit({ ...edit, price: +e.target.value })} /></Field>
+              )}
+            </div>
+          ) : (
+            <>
               <div className="grid grid-cols-2 gap-2">
-                <Field label="Half Price (₹)"><input className="input" type="number" min="0" value={edit.half_price} onChange={e => setEdit({ ...edit, half_price: +e.target.value })} /></Field>
-                <Field label="Full Price (₹)"><input className="input bg-slate-100" readOnly value={edit.price} /></Field>
+                <Field label={edit.has_half_full ? 'Full Price (₹)' : 'Price (₹)'}><input className="input" type="number" min="0" value={edit.price} onChange={e => setEdit({ ...edit, price: +e.target.value })} /></Field>
+                {edit.item_kind === 'FOOD' ? (
+                  <Field label="Spice Level">
+                    <select className="input" value={edit.spice_level || ''} onChange={e => setEdit({ ...edit, spice_level: e.target.value })}>
+                      <option value="">None / Not applicable</option>
+                      <option value="Mild">Mild</option>
+                      <option value="Medium">Medium</option>
+                      <option value="Spicy">Spicy</option>
+                    </select>
+                  </Field>
+                ) : (
+                  <div className="text-xs text-slate-500 flex items-center pt-3">🧃 Listed under Juice / Cold-Drinks</div>
+                )}
               </div>
-            )}
-          </div>
+
+              {edit.item_kind === 'FOOD' && (
+                <div className="rounded-xl bg-slate-50 p-3 mb-3 space-y-2">
+                  <label className="flex items-center gap-2 text-sm font-medium cursor-pointer">
+                    <input type="checkbox" checked={!!edit.has_half_full} onChange={e => setEdit({ ...edit, has_half_full: e.target.checked })} />
+                    Offer Half &amp; Full portions
+                  </label>
+                  {edit.has_half_full && (
+                    <div className="grid grid-cols-2 gap-2">
+                      <Field label="Half Price (₹)"><input className="input" type="number" min="0" value={edit.half_price} onChange={e => setEdit({ ...edit, half_price: +e.target.value })} /></Field>
+                      <Field label="Full Price (₹)"><input className="input bg-slate-100" readOnly value={edit.price} /></Field>
+                    </div>
+                  )}
+                </div>
+              )}
+            </>
+          )}
 
           <div className="flex flex-wrap gap-4 mb-3 text-sm">
             <label className="flex items-center gap-1.5 cursor-pointer"><input type="checkbox" checked={!!edit.is_bestseller} onChange={e => setEdit({ ...edit, is_bestseller: e.target.checked })} /> ⭐ Mark as Bestseller</label>
@@ -383,7 +505,7 @@ export function MenuAdmin() {
           )}
 
           <div className="flex gap-2">
-            <button className="btn btn-primary flex-1" onClick={saveItem}>Save Dish</button>
+            <button className="btn btn-primary flex-1" onClick={saveItem}>Save {edit.item_kind === 'ALCOHOL' ? 'Drink' : edit.item_kind === 'SOFT_DRINK' ? 'Beverage' : 'Dish'}</button>
             {edit.id && <button className="btn btn-danger" onClick={() => confirm('Delete item?') && wrap(() => api(`/api/owner/items/${edit.id}`, { method: 'DELETE' }), 'Deleted', () => { setEdit(null); reload(); })()}>Delete</button>}
           </div>
         </Modal>
@@ -518,9 +640,17 @@ export function TablesAdmin({ hotelOverride }) {
     img.src = qrData;
   };
 
-  const floors = useMemo(() => ['ALL', ...new Set((tables || []).map(t => t.floor || 'Ground Floor'))], [tables]);
+  const floors = useMemo(() => ['ALL', ...sortFloors(new Set((tables || []).map(t => t.floor || 'Ground Floor')))], [tables]);
   const areas = useMemo(() => ['ALL', ...new Set((tables || []).map(t => t.area || 'Main Hall'))], [tables]);
-  const visible = useMemo(() => (tables || []).filter(t => (floorFilter === 'ALL' || (t.floor || 'Ground Floor') === floorFilter) && (areaFilter === 'ALL' || (t.area || 'Main Hall') === areaFilter)), [tables, floorFilter, areaFilter]);
+  const visible = useMemo(() => [...(tables || [])]
+    .filter(t => (floorFilter === 'ALL' || (t.floor || 'Ground Floor') === floorFilter) && (areaFilter === 'ALL' || (t.area || 'Main Hall') === areaFilter))
+    .sort((a, b) => {
+      const fr = floorRank(a.floor) - floorRank(b.floor);
+      if (fr !== 0) return fr;
+      const ar = String(a.area || 'Main Hall').localeCompare(String(b.area || 'Main Hall'));
+      if (ar !== 0) return ar;
+      return String(a.number).localeCompare(String(b.number), undefined, { numeric: true });
+    }), [tables, floorFilter, areaFilter]);
   const maxTables = sub?.limits?.maxTables;
   const used = tables?.length || 0;
   const openNewFloorModal = () => {

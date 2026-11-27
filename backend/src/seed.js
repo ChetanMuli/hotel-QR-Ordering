@@ -83,7 +83,7 @@ export async function seed({ demo = true } = {}) {
         ['Butter Naan', 'बटर नान', 'बटर नान', 45, 1, [], { img: '/dishes/butter-naan.svg' }],
         ['Jeera Rice', 'जिरा राईस', 'जीरा राइस', 120, 1, halfFull(-40, false), { img: '/dishes/jeera-rice.svg' }],
       ]],
-      ['Drinks', 'पेये', 'पेय', 'BAR', [
+      ['Juice & Cold-Drinks', 'ज्यूस आणि कोल्ड्रिंक्स', 'जूस और कोल्ड ड्रिंक्स', 'BAR', [
         ['Fresh Lime Soda', 'लिंबू सोडा', 'नींबू सोडा', 70, 1, [], { img: '/dishes/lime-soda.svg' }],
         ['Masala Chaas', 'मसाला ताक', 'मसाला छाछ', 50, 1, [], { img: '/dishes/chaas.svg' }],
         ['Cold Coffee', 'कोल्ड कॉफी', 'कोल्ड कॉफी', 110, 1, [['ADDON', 'Vanilla Ice Cream', 30]], { best: true, img: '/dishes/cold-coffee.svg' }],

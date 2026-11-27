@@ -87,6 +87,20 @@ r.put('/items/:id/half-full', requirePerm('manage_menu'), validate(z.object({ en
   });
   res.json({ ok: true });
 }));
+r.put('/items/:id/variants', requirePerm('manage_menu'), validate(z.object({
+  variants: z.array(z.object({ name: z.string().min(1).max(60), price: z.number().min(0).max(100000) })),
+})), ah(async (req, res) => {
+  const item = await one('SELECT * FROM menu_items WHERE id=? AND hotel_id=? AND is_deleted=0', [+req.params.id, H(req)]);
+  if (!item) throw notFound();
+  await tx(async conn => {
+    await conn.query("UPDATE item_options SET is_deleted=1 WHERE hotel_id=? AND item_id=? AND type='VARIANT'", [H(req), item.id]);
+    for (const v of req.body.variants) {
+      const delta = +(v.price - item.price).toFixed(2);
+      await conn.query("INSERT INTO item_options (hotel_id,item_id,type,name,price_delta) VALUES (?,?,'VARIANT',?,?)", [H(req), item.id, v.name.trim(), delta]);
+    }
+  });
+  res.json({ ok: true });
+}));
 r.delete('/options/:id', requirePerm('manage_menu'), ah(async (req, res) => { await q('UPDATE item_options SET is_deleted=1 WHERE id=? AND hotel_id=?', [+req.params.id, H(req)]); res.json({ ok: true }); }));
 
 // ---------- Bulk Menu Import & Templates ----------

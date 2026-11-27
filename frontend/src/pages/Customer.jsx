@@ -327,7 +327,7 @@ export default function Customer() {
   const activeFilterCount = (vf !== 'all' ? 1 : 0) + (cat ? 1 : 0);
 
   return (
-    <div className="min-h-screen bg-white max-w-xl mx-auto flex flex-col relative pb-24">
+    <div className="min-h-screen bg-white max-w-xl mx-auto flex flex-col relative pb-28">
       {/* HOME SPLASH TAB (PetPooja welcome style) */}
       {tab === 'home' ? (
         <div className="min-h-screen flex flex-col justify-between relative overflow-hidden bg-white px-5 py-8 pb-28">
@@ -917,23 +917,23 @@ export default function Customer() {
       {(tab === 'menu' || tab === 'home') && cartCount > 0 && (
         <button
           onClick={() => setTab('cart')}
-          className="fixed bottom-[72px] left-3 right-3 max-w-[548px] mx-auto z-30 btn btn-primary !py-3 justify-between shadow-float"
+          className="fixed bottom-[86px] left-3 right-3 max-w-[548px] mx-auto z-30 btn btn-primary !py-3 justify-between shadow-float"
         >
           <span>🛒 {cartCount} {t.items}</span>
           <span>{t.viewCart} · {money(cartTotal)} →</span>
         </button>
       )}
 
-      {/* FIXED 4-TAB BOTTOM NAVIGATION (PetPooja reference style) */}
-      <nav className="fixed bottom-0 left-0 right-0 max-w-xl mx-auto z-30 bg-white border-t border-slate-200 grid grid-cols-4 px-2 py-1.5">
+      {/* FIXED 4-TAB BOTTOM NAVIGATION (Slightly larger touch-friendly bar) */}
+      <nav className="fixed bottom-0 left-0 right-0 max-w-xl mx-auto z-30 bg-white border-t border-slate-200 grid grid-cols-4 px-2 py-2.5 pb-[calc(0.65rem+env(safe-area-inset-bottom))] shadow-[0_-2px_10px_rgba(15,23,42,0.04)]">
         {[
           ['home', t.home, (active) => (
-            <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={active ? 2.2 : 1.8}>
+            <svg className="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={active ? 2.2 : 1.8}>
               <path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1v-9.5z" strokeLinejoin="round" />
             </svg>
           )],
           ['menu', t.menu, (active) => (
-            <svg className="w-5 h-5" viewBox="0 0 24 24" fill={active ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.8">
+            <svg className="w-6 h-6" viewBox="0 0 24 24" fill={active ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.8">
               <rect x="4" y="4" width="6.5" height="6.5" rx="1.5" />
               <rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5" />
               <rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5" />
@@ -941,13 +941,13 @@ export default function Customer() {
             </svg>
           )],
           ['orders', `${t.orders}${orderCount ? ` (${orderCount})` : ''}`, (active) => (
-            <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={active ? 2.2 : 1.8}>
+            <svg className="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={active ? 2.2 : 1.8}>
               <rect x="5" y="4" width="14" height="17" rx="2" />
               <path d="M9 4V2.5h6V4M8.5 10h7M8.5 14h5" strokeLinecap="round" />
             </svg>
           )],
           ['bill', t.bill, (active) => (
-            <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={active ? 2.2 : 1.8}>
+            <svg className="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={active ? 2.2 : 1.8}>
               <path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3z" strokeLinejoin="round" />
               <path d="M9 8h6M9 12h6M9 16h4" strokeLinecap="round" />
             </svg>
@@ -959,7 +959,7 @@ export default function Customer() {
               key={k}
               type="button"
               onClick={() => setTab(k)}
-              className={`flex flex-col items-center justify-center gap-0.5 py-1 text-[11px] transition ${active ? 'text-brand font-semibold' : 'text-slate-400 font-medium hover:text-slate-600'}`}
+              className={`flex flex-col items-center justify-center gap-1 py-1 text-xs transition ${active ? 'text-brand font-semibold' : 'text-slate-500 font-medium hover:text-slate-700'}`}
             >
               {Icon(active)}
               <span className="truncate max-w-full">{label}</span>

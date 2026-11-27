@@ -24,11 +24,20 @@ export const Toasts = () => {
   );
 };
 
+let modalLocks = 0;
+
 export function Modal({ title, onClose, children, wide }) {
   useEffect(() => {
     const h = e => e.key === 'Escape' && onClose();
     window.addEventListener('keydown', h);
-    return () => window.removeEventListener('keydown', h);
+    modalLocks++;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      window.removeEventListener('keydown', h);
+      modalLocks = Math.max(0, modalLocks - 1);
+      if (modalLocks === 0) document.body.style.overflow = prevOverflow || '';
+    };
   }, [onClose]);
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4" onClick={onClose}>
@@ -80,3 +89,20 @@ export const Field = ({ label, children }) => (
 );
 
 export const mins = d => Math.max(0, Math.floor((Date.now() - new Date(d).getTime()) / 60000));
+
+export function floorRank(name) {
+  const s = String(name || 'Ground Floor').toLowerCase().trim();
+  if (s.includes('basement') || s === 'b1' || s === 'b2') return -10;
+  if (s.includes('ground') || s === 'g' || s === 'gf') return 0;
+  const m = s.match(/(\d+)/);
+  if (m) return parseInt(m[1], 10);
+  if (s.includes('rooftop') || s.includes('terrace') || s.includes('sky')) return 900;
+  return 500;
+}
+
+export function sortFloors(list) {
+  return [...list].sort((a, b) => {
+    const ra = floorRank(a), rb = floorRank(b);
+    return ra !== rb ? ra - rb : String(a).localeCompare(String(b));
+  });
+}
