@@ -127,8 +127,15 @@ export function Manager() {
               </div>
             </div>
             <div className="flex gap-3 text-xs flex-wrap">
-              {[['AVAILABLE', 'Free'], ['OCCUPIED', 'Occupied'], ['BILL_PENDING', 'Bill pending'], ['DISABLED', 'Disabled']].map(([k, l]) => (
-                <span key={k} className="flex items-center gap-1"><i className={`w-3 h-3 rounded ${STATE_STYLE[k].split(' ')[0]}`} />{l}</span>
+              {[
+                ['AVAILABLE', 'Free', 'bg-emerald-500'],
+                ['OCCUPIED', 'Occupied', 'bg-orange-500'],
+                ['BILL_PENDING', 'Bill Pending', 'bg-red-500'],
+                ['DISABLED', 'Disabled', 'bg-slate-400'],
+              ].map(([k, l, dot]) => (
+                <span key={k} className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white border border-slate-200 text-slate-600 font-medium">
+                  <i className={`w-2 h-2 rounded-full ${dot}`} />{l}
+                </span>
               ))}
             </div>
           </div>
@@ -209,15 +216,36 @@ export function Manager() {
   );
 }
 
+const DOT_CLR = { AVAILABLE: 'bg-emerald-500', OCCUPIED: 'bg-orange-500', BILL_PENDING: 'bg-red-500', DISABLED: 'bg-slate-400' };
+
 function Tile({ t, onClick }) {
   return (
-    <button onClick={onClick} disabled={t.state === 'DISABLED'} className={`rounded-2xl p-3 text-left shadow-card min-h-[116px] relative ${STATE_STYLE[t.state]} ${t.alert ? 'ring-4 ring-red-300 animate-pulse' : ''}`}>
-      {t.openCalls > 0 && <span className="absolute top-2 right-2 text-lg">🔔</span>}
-      <div className="font-heading text-2xl font-bold">T{t.number}</div>
-      <div className="text-[11px] opacity-85">{t.floor || 'Ground Floor'} · {t.area || 'Main Hall'}</div>
-      <div className="text-[10px] opacity-80">{t.state.replace('_', ' ')}</div>
-      {t.sessionId && <div className="mt-2 font-semibold">{money(t.amountDue)}</div>}
-      {t.waitingMinutes != null && <div className="text-xs">waiting {t.waitingMinutes} min</div>}
+    <button
+      onClick={onClick}
+      disabled={t.state === 'DISABLED'}
+      className={`rounded-2xl p-3.5 text-left shadow-card min-h-[120px] relative transition hover:shadow-md flex flex-col justify-between ${STATE_STYLE[t.state]} ${t.alert ? 'ring-2 ring-red-400 animate-pulse' : ''}`}
+    >
+      <div className="flex items-start justify-between gap-1">
+        <div>
+          <div className="font-heading text-xl font-bold leading-tight">T{t.number}</div>
+          <div className="text-[11px] opacity-75 mt-0.5 truncate">{t.floor || 'Ground Floor'} · {t.area || 'Main Hall'}</div>
+        </div>
+        <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-white/80 border border-black/5">
+          <i className={`w-1.5 h-1.5 rounded-full ${DOT_CLR[t.state] || 'bg-slate-400'}`} />
+          {t.state === 'AVAILABLE' ? 'Free' : t.state === 'OCCUPIED' ? 'Busy' : t.state === 'BILL_PENDING' ? 'Bill' : 'Off'}
+        </span>
+      </div>
+
+      {t.openCalls > 0 && <span className="absolute bottom-2.5 right-2.5 text-base">🔔</span>}
+
+      <div className="pt-2">
+        {t.sessionId ? (
+          <div className="font-heading font-bold text-base">{money(t.amountDue)}</div>
+        ) : (
+          <div className="text-xs opacity-60">Tap to take order</div>
+        )}
+        {t.waitingMinutes != null && <div className="text-[11px] font-medium opacity-80">⏱ waiting {t.waitingMinutes}m</div>}
+      </div>
     </button>
   );
 }

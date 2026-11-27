@@ -5,8 +5,15 @@ import { useSocket, beep } from '../socket.js';
 import { mins, Modal } from '../ui.jsx';
 
 const NEXT = { NEW: ['PREPARING', 'Start'], PREPARING: ['READY', 'Ready'], READY: ['SERVED', 'Served'] };
-const CLR = { NEW: 'border-blue-500', PREPARING: 'border-amber-400', READY: 'border-green-500' };
-const HIST_CLR = { SERVED: 'bg-green-900/50 text-green-300', CANCELLED: 'bg-red-900/50 text-red-300 line-through' };
+const CLR = {
+  NEW: 'border-l-blue-500 bg-blue-50/40',
+  PREPARING: 'border-l-amber-500 bg-amber-50/40',
+  READY: 'border-l-emerald-500 bg-emerald-50/40',
+};
+const HIST_CLR = {
+  SERVED: 'bg-emerald-50 text-emerald-700 border border-emerald-200',
+  CANCELLED: 'bg-red-50 text-red-600 border border-red-200 line-through',
+};
 
 export default function Kitchen() {
   const token = useAuth(s => s.accessToken);
@@ -51,68 +58,98 @@ export default function Kitchen() {
   };
 
   return (
-    <div className="p-3 text-white min-h-screen">
-      <div className="flex flex-wrap items-center gap-2 mb-3">
-        <h1 className="font-heading text-2xl font-semibold mr-auto">
-          {station === 'BAR' ? '🍸 Bar Screen' : '🍳 Kitchen'} · {view === 'live' ? `${orders.length} active` : `${history.length} completed (24h)`}
-        </h1>
-        <div className="flex rounded-xl bg-slate-800 p-1">
+    <div className="p-3 md:p-5 text-ink min-h-screen space-y-4">
+      <div className="card flex flex-wrap items-center gap-2 !py-3">
+        <div className="mr-auto">
+          <h1 className="font-heading text-xl font-bold text-ink">
+            {station === 'BAR' ? '🍸 Bar KOT Screen' : '🍳 Kitchen KOT Display'}
+          </h1>
+          <div className="text-xs text-slate-500">
+            {view === 'live' ? `${orders.length} active ticket(s)` : `${history.length} completed (24h)`}
+          </div>
+        </div>
+
+        <div className="flex rounded-xl bg-slate-100 p-1">
           {[['live', 'Live Orders'], ['history', 'History (24h)']].map(([k, l]) => (
-            <button key={k} onClick={() => setView(k)} className={`px-3 py-1.5 rounded-lg text-sm font-semibold ${view === k ? 'bg-brand text-white' : 'text-slate-300'}`}>{l}</button>
+            <button key={k} onClick={() => setView(k)} className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${view === k ? 'bg-white text-ink shadow-sm' : 'text-slate-500'}`}>
+              {l}
+            </button>
           ))}
         </div>
-        {(hotel?.has_bar ? ['', 'KITCHEN', 'BAR'] : ['', 'KITCHEN']).map(s => (
-          <button key={s} onClick={() => setStation(s)} className={`btn ${station === s ? 'btn-primary' : 'bg-slate-700 text-white'}`}>
-            {s === 'BAR' ? '🍸 BAR' : s === 'KITCHEN' ? '🍳 KITCHEN' : 'All'}
-          </button>
-        ))}
-        <button className={`btn ${sound ? 'btn-green' : 'bg-slate-700 text-white'}`} onClick={() => { setSound(s => !s); beep(1); }}>{sound ? '🔔 Sound on' : '🔕 Enable sound'}</button>
-        <button className="btn bg-slate-700 text-white" onClick={openStock}>Out of stock</button>
+
+        <div className="flex gap-1.5">
+          {(hotel?.has_bar ? ['', 'KITCHEN', 'BAR'] : ['', 'KITCHEN']).map(s => (
+            <button key={s} onClick={() => setStation(s)} className={`btn !min-h-[38px] !py-1.5 !px-3 text-xs ${station === s ? 'btn-primary' : 'btn-ghost'}`}>
+              {s === 'BAR' ? '🍸 Bar' : s === 'KITCHEN' ? '🍳 Kitchen' : 'All'}
+            </button>
+          ))}
+        </div>
+
+        <button className={`btn !min-h-[38px] !py-1.5 !px-3 text-xs ${sound ? 'btn-green' : 'btn-ghost'}`} onClick={() => { setSound(s => !s); beep(1); }}>
+          {sound ? '🔔 Sound On' : '🔕 Enable Sound'}
+        </button>
+        <button className="btn btn-ghost !min-h-[38px] !py-1.5 !px-3 text-xs" onClick={openStock}>Out of Stock</button>
       </div>
 
       {view === 'live' && (
         <>
-          <div className="flex gap-2 mb-4 text-xs font-semibold">
-            <span className="px-3 py-1 rounded-full bg-blue-950 text-blue-300 border border-blue-800">New: {counts.NEW}</span>
-            <span className="px-3 py-1 rounded-full bg-amber-950 text-amber-300 border border-amber-800">Preparing: {counts.PREPARING}</span>
-            <span className="px-3 py-1 rounded-full bg-green-950 text-green-300 border border-green-800">Ready: {counts.READY}</span>
+          <div className="flex flex-wrap gap-2 text-xs font-semibold">
+            <span className="px-3 py-1.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200">● New: {counts.NEW}</span>
+            <span className="px-3 py-1.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200">● Preparing: {counts.PREPARING}</span>
+            <span className="px-3 py-1.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">● Ready: {counts.READY}</span>
           </div>
-          {!orders.length && <p className="text-slate-400 text-center py-20 text-xl">No pending orders</p>}
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+
+          {!orders.length && (
+            <div className="card text-center py-16 space-y-2">
+              <div className="text-4xl">👨‍🍳</div>
+              <div className="font-heading font-semibold text-base text-ink">No Pending Kitchen Orders</div>
+              <p className="text-xs text-slate-500">New table orders will pop in automatically with live status updates.</p>
+            </div>
+          )}
+
+          <div className="grid gap-3.5 sm:grid-cols-2 xl:grid-cols-3">
             {orders.map(o => (
-              <div key={o.orderId} className="bg-slate-800 rounded-2xl p-4 border-l-8 border-blue-500">
-                <div className="flex items-center justify-between mb-2">
-                  <div>
-                    <div className="font-heading text-4xl font-bold">T{o.tableNumber}</div>
-                    <div className="text-xs text-slate-400">#{o.orderId} {o.tableArea ? `· ${o.tableArea}` : ''}</div>
-                  </div>
-                  <div className={`text-lg font-semibold ${mins(o.createdAt) > 15 ? 'text-red-400' : mins(o.createdAt) > 10 ? 'text-amber-300' : 'text-slate-300'}`}>
-                    {mins(o.createdAt)} min
-                  </div>
-                </div>
-                {o.notes && <p className="text-amber-300 text-sm mb-2">📝 {o.notes}</p>}
-                <div className="space-y-2">
-                  {o.items.map(i => (
-                    <div key={i.id} className={`rounded-xl bg-slate-900 p-3 border-l-4 ${CLR[i.status]}`}>
-                      <div className="flex items-start justify-between gap-2">
-                        <div>
-                          <span className="text-2xl font-bold mr-2">{i.qty}×</span>
-                          <span className="text-xl">{i.name}</span>
-                          {i.options.length > 0 && <div className="text-slate-400 text-sm">{i.options.map(x => x.name).join(', ')}</div>}
-                          {i.notes && <div className="text-amber-300 text-sm">“{i.notes}”</div>}
-                          <span className="text-xs text-slate-400">{i.station === 'BAR' ? '🍸 BAR' : '🍳 KITCHEN'}</span>
-                        </div>
-                        <button className={`btn ${i.status === 'NEW' ? 'btn-primary' : i.status === 'PREPARING' ? 'bg-amber-500 text-black' : 'btn-green'} !text-lg`} onClick={() => setItem(i.id, NEXT[i.status][0])}>
-                          {NEXT[i.status][1]}
-                        </button>
-                      </div>
+              <div key={o.orderId} className="card !p-4 border-t-4 border-t-brand flex flex-col justify-between gap-3">
+                <div>
+                  <div className="flex items-start justify-between mb-2.5 pb-2 border-b border-slate-100">
+                    <div>
+                      <div className="font-heading text-2xl font-bold text-ink">Table {o.tableNumber}</div>
+                      <div className="text-xs text-slate-500">Order #{o.orderId} {o.tableArea ? `· ${o.tableArea}` : ''}</div>
                     </div>
-                  ))}
+                    <div className={`px-2.5 py-1 rounded-lg text-xs font-bold ${mins(o.createdAt) > 15 ? 'bg-red-50 text-red-600 border border-red-200' : mins(o.createdAt) > 10 ? 'bg-amber-50 text-amber-700 border border-amber-200' : 'bg-slate-100 text-slate-700'}`}>
+                      ⏱ {mins(o.createdAt)} min
+                    </div>
+                  </div>
+                  {o.notes && <div className="rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-medium px-3 py-2 mb-2.5">📝 {o.notes}</div>}
+                  <div className="space-y-2">
+                    {o.items.map(i => (
+                      <div key={i.id} className={`rounded-xl border border-slate-200/80 border-l-4 p-3 ${CLR[i.status]}`}>
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="font-semibold text-base text-ink">
+                              <span className="text-brand font-bold mr-1.5">{i.qty}×</span>{i.name}
+                            </div>
+                            {i.options.length > 0 && <div className="text-slate-500 text-xs">{i.options.map(x => x.name).join(', ')}</div>}
+                            {i.notes && <div className="text-amber-700 text-xs mt-0.5">“{i.notes}”</div>}
+                            <span className="inline-block text-[10px] font-semibold uppercase tracking-wide text-slate-400 mt-1">{i.station === 'BAR' ? '🍸 Bar' : '🍳 Kitchen'}</span>
+                          </div>
+                          <button
+                            className={`btn !min-h-[38px] !py-1.5 !px-4 text-xs shrink-0 ${
+                              i.status === 'NEW' ? 'btn-primary' : i.status === 'PREPARING' ? 'bg-amber-500 text-white hover:bg-amber-600' : 'btn-green'
+                            }`}
+                            onClick={() => setItem(i.id, NEXT[i.status][0])}
+                          >
+                            {NEXT[i.status][1]} →
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
                 </div>
-                <div className="flex gap-2 mt-3">
-                  <button className="btn bg-slate-700 text-white flex-1" onClick={() => setAll(o, 'PREPARING')}>Start all</button>
-                  <button className="btn btn-green flex-1" onClick={() => setAll(o, 'READY')}>All ready</button>
-                  <button className="btn bg-slate-700 text-white" onClick={() => { setKot(o); setTimeout(() => window.print(), 150); }}>KOT</button>
+                <div className="flex gap-2 pt-2 border-t border-slate-100">
+                  <button className="btn btn-ghost flex-1 !min-h-[36px] text-xs" onClick={() => setAll(o, 'PREPARING')}>Start All</button>
+                  <button className="btn btn-green flex-1 !min-h-[36px] text-xs" onClick={() => setAll(o, 'READY')}>All Ready</button>
+                  <button className="btn btn-ghost !min-h-[36px] !px-3 text-xs" onClick={() => { setKot(o); setTimeout(() => window.print(), 150); }}>🖨 KOT</button>
                 </div>
               </div>
             ))}
@@ -122,27 +159,27 @@ export default function Kitchen() {
 
       {view === 'history' && (
         <>
-          {!history.length && <p className="text-slate-400 text-center py-20 text-xl">No served/cancelled orders in the last 24 hours</p>}
+          {!history.length && <div className="card text-center py-16 text-slate-400">No served or cancelled orders in the last 24 hours.</div>}
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {history.map(o => (
-              <div key={o.orderId} className="bg-slate-800/80 rounded-2xl p-4 border border-slate-700">
-                <div className="flex items-center justify-between mb-2">
+              <div key={o.orderId} className="card space-y-2.5">
+                <div className="flex items-center justify-between pb-2 border-b border-slate-100">
                   <div>
-                    <div className="font-heading text-2xl font-bold">T{o.tableNumber} <span className="text-sm font-normal text-slate-400">#{o.orderId}</span></div>
-                    {o.tableArea && <div className="text-xs text-slate-400">{o.tableArea}</div>}
+                    <div className="font-heading text-lg font-bold text-ink">Table {o.tableNumber} <span className="text-xs font-normal text-slate-400">#{o.orderId}</span></div>
+                    {o.tableArea && <div className="text-xs text-slate-500">{o.tableArea}</div>}
                   </div>
                   <div className="text-xs text-slate-400">{new Date(o.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</div>
                 </div>
                 <div className="space-y-1.5">
                   {o.items.map(i => (
-                    <div key={i.id} className="rounded-xl bg-slate-900/90 px-3 py-2 flex items-center justify-between gap-2 text-sm">
+                    <div key={i.id} className="rounded-xl bg-slate-50 px-3 py-2 flex items-center justify-between gap-2 text-sm">
                       <div>
                         <span className="font-bold mr-1.5">{i.qty}×</span>
-                        <span className={i.status === 'CANCELLED' ? 'line-through text-slate-400' : ''}>{i.name}</span>
+                        <span className={i.status === 'CANCELLED' ? 'line-through text-slate-400' : 'text-ink'}>{i.name}</span>
                         {i.options.length > 0 && <span className="text-xs text-slate-400"> ({i.options.map(x => x.name).join(', ')})</span>}
-                        {i.cancel_reason && <div className="text-xs text-red-400">Reason: {i.cancel_reason}</div>}
+                        {i.cancel_reason && <div className="text-xs text-red-600">Reason: {i.cancel_reason}</div>}
                       </div>
-                      <span className={`text-[11px] px-2 py-0.5 rounded-full font-medium ${HIST_CLR[i.status]}`}>{i.status}</span>
+                      <span className={`text-[10px] px-2 py-0.5 rounded-full font-semibold ${HIST_CLR[i.status]}`}>{i.status}</span>
                     </div>
                   ))}
                 </div>
@@ -152,8 +189,28 @@ export default function Kitchen() {
         </>
       )}
 
-      {stock && <div className="text-ink"><Modal title="Mark items out of stock" onClose={() => setStock(null)}>{stock.map(i => <div key={i.id} className="flex items-center justify-between py-2 border-b"><span className={i.is_available ? '' : 'line-through text-slate-400'}>{i.name}</span><button className={`btn ${i.is_available ? 'btn-ghost' : 'btn-danger'}`} onClick={() => toggle(i)}>{i.is_available ? 'Available' : 'Out of stock'}</button></div>)}</Modal></div>}
-      {kot && <div className="print-area hidden print:block p-4 font-mono text-black"><h2 className="text-xl font-bold">KOT · Table {kot.tableNumber}</h2><p>{new Date(kot.createdAt).toLocaleString()}</p><hr />{kot.items.map(i => <div key={i.id} className="text-lg">{i.qty} × {i.name} {i.options.map(o => `(${o.name})`).join(' ')} {i.notes ? `- ${i.notes}` : ''}</div>)}</div>}
+      {stock && (
+        <Modal title="Quick Out-of-Stock Toggle" onClose={() => setStock(null)}>
+          <div className="divide-y divide-slate-100">
+            {stock.map(i => (
+              <div key={i.id} className="flex items-center justify-between py-2.5 gap-2">
+                <span className={`text-sm font-medium ${i.is_available ? 'text-ink' : 'line-through text-slate-400'}`}>{i.name}</span>
+                <button className={`btn !min-h-[34px] !py-1 !px-3 text-xs ${i.is_available ? 'btn-ghost' : 'btn-danger'}`} onClick={() => toggle(i)}>
+                  {i.is_available ? 'In Stock' : 'Out of Stock'}
+                </button>
+              </div>
+            ))}
+          </div>
+        </Modal>
+      )}
+      {kot && (
+        <div className="print-area hidden print:block p-4 font-mono text-black">
+          <h2 className="text-xl font-bold">KOT · Table {kot.tableNumber}</h2>
+          <p>{new Date(kot.createdAt).toLocaleString()}</p>
+          <hr />
+          {kot.items.map(i => <div key={i.id} className="text-lg">{i.qty} × {i.name} {i.options.map(o => `(${o.name})`).join(' ')} {i.notes ? `- ${i.notes}` : ''}</div>)}
+        </div>
+      )}
     </div>
   );
 }

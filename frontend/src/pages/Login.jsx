@@ -47,17 +47,26 @@ export default function Login({ home }) {
   ];
 
   return (
-    <div className="min-h-screen flex items-center justify-center p-4 bg-soft">
-      <div className="w-full max-w-5xl grid md:grid-cols-2 gap-5 items-start">
-        <form onSubmit={submit} className="card">
+    <div className="min-h-screen flex items-center justify-center p-4 md:p-8 bg-soft relative overflow-hidden">
+      <div className="w-full max-w-5xl grid md:grid-cols-12 gap-6 items-start relative z-10">
+        <form onSubmit={submit} className="md:col-span-5 card !p-6 shadow-card">
           <div className="text-center mb-5">
-            <div className="mx-auto w-14 h-14 rounded-2xl bg-brand grid place-items-center text-white text-2xl font-bold mb-2">QR</div>
-            <h1 className="font-heading text-xl font-semibold">Hotel QR Ordering &amp; Billing</h1>
-            <p className="text-sm text-slate-500">Staff, Kitchen, Bar &amp; Admin Sign In</p>
+            <div className="mx-auto w-14 h-14 rounded-2xl bg-gradient-to-br from-orange-500 to-orange-600 grid place-items-center text-white text-2xl font-bold mb-3 shadow-sm">
+              🍽️
+            </div>
+            <h1 className="font-heading text-xl font-bold text-ink">Hotel QR Ordering &amp; POS</h1>
+            <p className="text-xs text-slate-500 mt-1">Staff, Kitchen, Cashier &amp; SaaS Admin Portal</p>
           </div>
-          <div className="flex gap-2 mb-4">
-            {[['email', 'Email'], ['pin', 'Staff PIN']].map(([k, l]) => (
-              <button type="button" key={k} onClick={() => setMode(k)} className={`btn flex-1 ${mode === k ? 'btn-primary' : 'btn-ghost'}`}>{l}</button>
+          <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-100 mb-4">
+            {[['email', 'Email Sign In'], ['pin', 'Staff PIN']].map(([k, l]) => (
+              <button
+                type="button"
+                key={k}
+                onClick={() => setMode(k)}
+                className={`py-2 rounded-lg text-xs font-semibold transition ${mode === k ? 'bg-white text-ink shadow-sm' : 'text-slate-500 hover:text-ink'}`}
+              >
+                {l}
+              </button>
             ))}
           </div>
           {mode === 'email' ? <>
@@ -74,28 +83,28 @@ export default function Login({ home }) {
               Quick Demo PIN Login ({selectedSlug} · {PIN_MAP[selectedSlug] || '1234'})
             </button>
           </>}
-          {err && <p className="text-pend text-sm mb-3">{err}</p>}
+          {err && <p className="text-red-600 text-xs font-medium bg-red-50 border border-red-200 rounded-lg px-3 py-2 mb-3">{err}</p>}
           <button className="btn btn-primary w-full" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
         </form>
 
-        <div className="space-y-4">
-          <div className="card">
-            <div className="flex items-center justify-between gap-2 mb-2">
+        <div className="md:col-span-7 space-y-4">
+          <div className="card !p-5">
+            <div className="flex items-center justify-between gap-2 mb-3">
               <div>
-                <h2 className="font-heading font-semibold text-base">Quick Demo Login</h2>
-                <p className="text-xs text-slate-500">Pick a demo hotel and sign in with one click</p>
+                <h2 className="font-heading font-semibold text-base text-ink">Quick Demo Workspace</h2>
+                <p className="text-xs text-slate-500">Pick a restaurant below and launch any role in 1 click</p>
               </div>
-              <span className="text-[11px] px-2 py-0.5 rounded-full bg-orange-100 text-brand font-medium">Demo</span>
+              <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-orange-50 border border-orange-200 text-brand font-semibold">Live Demo</span>
             </div>
 
             {demo?.hotels?.length > 1 && (
-              <div className="flex gap-1.5 overflow-x-auto pb-2 mb-2">
+              <div className="flex gap-1.5 overflow-x-auto pb-2 mb-3">
                 {demo.hotels.map(h => (
                   <button
                     key={h.id}
                     type="button"
                     onClick={() => setSelectedSlug(h.slug)}
-                    className={`px-2.5 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap border ${selectedSlug === h.slug ? 'bg-ink text-white border-ink' : 'bg-white border-slate-200 hover:bg-slate-50'}`}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap border transition ${selectedSlug === h.slug ? 'bg-orange-50 text-brand border-brand' : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'}`}
                   >
                     {h.has_bar ? '🍸 ' : '🍽️ '}{h.name}
                   </button>
@@ -103,29 +112,29 @@ export default function Login({ home }) {
               </div>
             )}
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               {roles.map(a => (
                 <button
                   key={a.badge}
                   type="button"
                   disabled={busy}
                   onClick={() => { setMode('email'); setF({ ...f, email: a.email, password: a.password }); doLogin('/api/auth/login', { email: a.email, password: a.password }); }}
-                  className="text-left rounded-xl border border-slate-200 hover:border-brand hover:bg-orange-50/40 p-2.5 transition"
+                  className="text-left rounded-xl border border-slate-200 hover:border-brand hover:bg-orange-50/40 p-3 transition group"
                 >
                   <div className="flex items-center justify-between gap-1">
-                    <span className="font-semibold text-sm text-ink">{a.role}</span>
-                    <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">{a.badge}</span>
+                    <span className="font-semibold text-sm text-ink group-hover:text-brand">{a.role}</span>
+                    <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-slate-100 text-slate-600">{a.badge}</span>
                   </div>
-                  <div className="text-[11px] text-slate-500 mt-0.5 leading-snug">{a.desc}</div>
+                  <div className="text-[11px] text-slate-500 mt-1 leading-snug">{a.desc}</div>
                 </button>
               ))}
             </div>
           </div>
 
           {activeHotel?.tables?.length > 0 && (
-            <div className="card">
-              <h3 className="font-heading font-semibold text-sm mb-1">Customer QR Ordering Preview · {activeHotel.name}</h3>
-              <p className="text-xs text-slate-500 mb-3">Open any table as a guest (no login needed) to test ordering, status tracking &amp; Cash/Online bill pay:</p>
+            <div className="card !p-5">
+              <h3 className="font-heading font-semibold text-sm text-ink mb-1">📱 Guest Table QR Preview · {activeHotel.name}</h3>
+              <p className="text-xs text-slate-500 mb-3">Scan or click any table below to experience the Dine-In QR menu, cart &amp; PhonePe/UPI billing:</p>
               <div className="flex flex-wrap gap-2">
                 {activeHotel.tables.map(t => (
                   <a
@@ -133,9 +142,9 @@ export default function Login({ home }) {
                     href={`/t/${activeHotel.slug}/${t.qr_token}`}
                     target="_blank"
                     rel="noreferrer"
-                    className="btn btn-ghost !py-2 !px-3 text-xs"
+                    className="btn btn-ghost !py-1.5 !px-3 !min-h-[36px] text-xs"
                   >
-                    📱 Table {t.number} · {t.area || 'Main Hall'} ({t.state})
+                    🪑 T{t.number} · {t.area || 'Main Hall'}
                   </a>
                 ))}
               </div>
