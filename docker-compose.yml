@@ -1,0 +1,36 @@
+# Quick start:  cp .env.docker.example .env  &&  docker compose up -d --build  &&  docker compose exec api node src/seed.js
+services:
+  db:
+    image: mysql:8.0
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
+      MYSQL_DATABASE: hotelqr
+      MYSQL_USER: hotelqr
+      MYSQL_PASSWORD: ${DB_PASSWORD}
+    volumes: [dbdata:/var/lib/mysql]
+    healthcheck: { test: ["CMD", "mysqladmin", "ping", "-h", "localhost"], interval: 5s, retries: 20 }
+  api:
+    build: ./backend
+    restart: unless-stopped
+    depends_on: { db: { condition: service_healthy } }
+    environment:
+      NODE_ENV: production
+      DB_HOST: db
+      DB_USER: hotelqr
+      DB_PASSWORD: ${DB_PASSWORD}
+      DB_NAME: hotelqr
+      JWT_SECRET: ${JWT_SECRET}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET}
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY}
+      APP_URL: ${APP_URL}
+      CORS_ORIGINS: ${APP_URL}
+      SUPER_ADMIN_EMAIL: ${SUPER_ADMIN_EMAIL}
+      SUPER_ADMIN_PASSWORD: ${SUPER_ADMIN_PASSWORD}
+  web:
+    build: ./frontend
+    restart: unless-stopped
+    depends_on: [api]
+    ports: ["80:80"]
+volumes:
+  dbdata:

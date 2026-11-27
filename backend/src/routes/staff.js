@@ -1,0 +1,237 @@
+import { Router } from 'express';
+import { z } from 'zod';
+import { q, one, tx } from '../db.js';
+import { ah, bad, notFound, conflict, audit, r2 } from '../utils.js';
+import { auth, subscriptionGuard, requirePerm, validate } from '../middleware.js';
+import { placeOrder, cancelOrderItem, setItemStatus, sessionSnapshot, refreshOrderStatus } from '../services/orders.js';
+import { generateBill, updateBillAdjustments, reopenBill, recordManualPayment, computeTotals } from '../services/billing.js';
+import { createOnlinePayment, syncPendingPayments } from '../services/payments.js';
+import { billPdf } from '../services/pdf.js';
+import { loadMenu } from './public.js';
+
+const r = Router();
+r.use(auth, subscriptionGuard);
+const FLOOR = ['floor_view', 'billing_payments', 'take_orders'];
+const MGR = ['void_reopen_transfer'];
+
+r.get('/menu', ah(async (req, res) => res.json(await loadMenu(req.user.hotelId))));
+
+// Live floor map: every table with state, amount due and waiting minutes.
+r.get('/tables', requirePerm(...FLOOR), ah(async (req, res) => {
+  const hotel = await one('SELECT * FROM hotels WHERE id=?', [req.user.hotelId]);
+  const rows = await q(`SELECT t.id,t.number,t.area,t.state,t.is_active,t.current_session_id sessionId,t.state_changed_at stateChangedAt, s.opened_at openedAt,
+      b.id billId,b.total,b.paid_amount paid,b.generated_at generatedAt,b.status billStatus,
+      (SELECT COALESCE(SUM(oi.line_total),0) FROM order_items oi JOIN orders o ON o.id=oi.order_id WHERE o.session_id=t.current_session_id AND oi.status<>'CANCELLED') subtotal,
+      (SELECT COUNT(*) FROM waiter_calls w WHERE w.table_id=t.id AND w.status='OPEN') openCalls
+    FROM dining_tables t LEFT JOIN table_sessions s ON s.id=t.current_session_id LEFT JOIN bills b ON b.session_id=t.current_session_id
+    WHERE t.hotel_id=? AND t.is_deleted=0 ORDER BY LENGTH(t.number), t.number, t.area`, [req.user.hotelId]);
+  const now = Date.now();
+  res.json(rows.map(t => {
+    const hasBill = t.billId && t.billStatus === 'PENDING';
+    const running = hasBill ? t.total : computeTotals(hotel, t.subtotal).total;
+    return { ...t, state: t.is_active ? t.state : 'DISABLED', running, amountDue: t.sessionId ? r2(running - (hasBill ? t.paid : 0)) : 0,
+      waitingMinutes: hasBill ? Math.floor((now - new Date(t.generatedAt).getTime()) / 60000) : null,
+      alert: hasBill && Math.floor((now - new Date(t.generatedAt).getTime()) / 60000) >= hotel.pending_alert_minutes };
+  }));
+}));
+
+r.get('/tables/:id', requirePerm(...FLOOR), ah(async (req, res) => {
+  const t = await one('SELECT * FROM dining_tables WHERE id=? AND hotel_id=?', [+req.params.id, req.user.hotelId]);
+  if (!t) throw notFound('Table not found');
+  const snap = await sessionSnapshot(req.user.hotelId, t.current_session_id);
+  let timeline = [];
+  if (snap) {
+    const bill = snap.bill;
+    timeline = [{ at: snap.session.opened_at, text: 'Session opened' }, ...snap.orders.map(o => ({ at: o.created_at, text: `Order #${o.id} (${o.source})` })),
+      ...(bill ? [{ at: bill.generated_at, text: `Bill ${bill.bill_number} generated (v${bill.version})` }] : []), ...snap.payments.map(p => ({ at: p.created_at, text: `${p.mode} payment ${p.status} Rs.${p.amount}` }))]
+      .sort((a, b) => new Date(a.at) - new Date(b.at));
+  }
+  const hotel = await one('SELECT * FROM hotels WHERE id=?', [req.user.hotelId]);
+  res.json({ table: { id: t.id, number: t.number, area: t.area, state: t.state, qr_token: t.qr_token, slug: hotel.slug }, ...snap, preview: snap ? computeTotals(hotel, snap.subtotal) : null, timeline });
+}));
+
+// Staff order on behalf of a table (source = STAFF)
+r.post('/tables/:id/orders', requirePerm('take_orders', 'floor_view'), validate(z.object({
+  items: z.array(z.object({ menuItemId: z.number().int(), qty: z.number().int().min(1).max(50), optionIds: z.array(z.number().int()).optional(), notes: z.string().max(200).optional() })).min(1), notes: z.string().max(300).optional() })),
+  ah(async (req, res) => res.status(201).json(await tx((conn, emit) => placeOrder(conn, emit, { hotelId: req.user.hotelId, tableId: +req.params.id, items: req.body.items, source: 'STAFF', userId: req.user.id, notes: req.body.notes })))));
+
+r.post('/order-items/:id/cancel', requirePerm('take_orders', 'floor_view', 'void_reopen_transfer'), validate(z.object({ reason: z.string().max(255).optional() })),
+  ah(async (req, res) => res.json(await tx((conn, emit) => cancelOrderItem(conn, emit, { hotelId: req.user.hotelId, itemId: +req.params.id, user: req.user, reason: req.body.reason })))));
+
+// ---- Kitchen ----
+r.get('/kitchen/orders', requirePerm('kitchen_access'), ah(async (req, res) => {
+  const station = req.query.station ? String(req.query.station) : null;
+  const items = await q(`SELECT oi.id,oi.order_id,oi.name,oi.qty,oi.notes,oi.options_json,oi.status,oi.station,oi.created_at,o.table_id,t.number tableNumber,t.area tableArea,o.notes orderNotes
+    FROM order_items oi JOIN orders o ON o.id=oi.order_id JOIN dining_tables t ON t.id=o.table_id
+    WHERE oi.hotel_id=? AND oi.status IN ('NEW','PREPARING','READY') ${station ? 'AND oi.station=?' : ''} ORDER BY oi.created_at DESC, oi.id`, station ? [req.user.hotelId, station] : [req.user.hotelId]);
+  const byOrder = new Map();
+  for (const i of items) {
+    if (!byOrder.has(i.order_id)) byOrder.set(i.order_id, { orderId: i.order_id, tableNumber: i.tableNumber, tableArea: i.tableArea, tableId: i.table_id, createdAt: i.created_at, notes: i.orderNotes, items: [] });
+    byOrder.get(i.order_id).items.push({ ...i, options: i.options_json ? JSON.parse(i.options_json) : [] });
+  }
+  res.json([...byOrder.values()]);
+}));
+r.get('/kitchen/history', requirePerm('kitchen_access'), ah(async (req, res) => {
+  const station = req.query.station ? String(req.query.station) : null;
+  const items = await q(`SELECT oi.id,oi.order_id,oi.name,oi.qty,oi.notes,oi.options_json,oi.status,oi.station,oi.cancel_reason,oi.created_at,o.table_id,t.number tableNumber,t.area tableArea,o.notes orderNotes
+    FROM order_items oi JOIN orders o ON o.id=oi.order_id JOIN dining_tables t ON t.id=o.table_id
+    WHERE oi.hotel_id=? AND oi.status IN ('SERVED','CANCELLED') AND oi.created_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL 24 HOUR) ${station ? 'AND oi.station=?' : ''}
+    ORDER BY oi.created_at DESC, oi.id DESC LIMIT 250`, station ? [req.user.hotelId, station] : [req.user.hotelId]);
+  const byOrder = new Map();
+  for (const i of items) {
+    if (!byOrder.has(i.order_id)) byOrder.set(i.order_id, { orderId: i.order_id, tableNumber: i.tableNumber, tableArea: i.tableArea, tableId: i.table_id, createdAt: i.created_at, notes: i.orderNotes, items: [] });
+    byOrder.get(i.order_id).items.push({ ...i, options: i.options_json ? JSON.parse(i.options_json) : [] });
+  }
+  res.json([...byOrder.values()]);
+}));
+r.patch('/order-items/:id/status', requirePerm('kitchen_access'), validate(z.object({ status: z.enum(['NEW', 'PREPARING', 'READY', 'SERVED']) })),
+  ah(async (req, res) => { await tx((conn, emit) => setItemStatus(conn, emit, { hotelId: req.user.hotelId, itemId: +req.params.id, status: req.body.status })); res.json({ ok: true }); }));
+r.patch('/orders/:id/status', requirePerm('kitchen_access'), validate(z.object({ status: z.enum(['PREPARING', 'READY', 'SERVED']), station: z.string().optional() })),
+  ah(async (req, res) => {
+    await tx(async (conn, emit) => {
+      const o = await one('SELECT * FROM orders WHERE id=? AND hotel_id=?', [+req.params.id, req.user.hotelId], conn);
+      if (!o) throw notFound('Order not found');
+      const rank = { NEW: 0, PREPARING: 1, READY: 2, SERVED: 3 };
+      const items = await q("SELECT id,status FROM order_items WHERE order_id=? AND status<>'CANCELLED' " + (req.body.station ? 'AND station=?' : ''), req.body.station ? [o.id, req.body.station] : [o.id], conn);
+      for (const i of items) if (rank[i.status] < rank[req.body.status]) await conn.query('UPDATE order_items SET status=? WHERE id=?', [req.body.status, i.id]);
+      await refreshOrderStatus(conn, o.id);
+      emit(req.user.hotelId, 'order.status_changed', { orderId: o.id, status: req.body.status, tableId: o.table_id }, o.table_id);
+    });
+    res.json({ ok: true });
+  }));
+r.post('/menu-items/:id/availability', requirePerm('kitchen_access', 'manage_menu'), validate(z.object({ available: z.boolean() })), ah(async (req, res) => {
+  const [u] = await (await import('../db.js')).pool.query('UPDATE menu_items SET is_available=? WHERE id=? AND hotel_id=?', [req.body.available ? 1 : 0, +req.params.id, req.user.hotelId]);
+  if (!u.affectedRows) throw notFound('Item not found');
+  const { flush } = await import('../realtime.js');
+  flush([{ hotelId: req.user.hotelId, event: 'menu.changed', payload: { itemId: +req.params.id, available: req.body.available } }]);
+  res.json({ ok: true });
+}));
+
+// ---- Billing ----
+r.post('/tables/:id/bill', requirePerm('billing_payments', 'floor_view'), validate(z.object({ discount: z.number().min(0).default(0), tip: z.number().min(0).default(0) })), ah(async (req, res) => {
+  const t = await one('SELECT * FROM dining_tables WHERE id=? AND hotel_id=?', [+req.params.id, req.user.hotelId]);
+  if (!t?.current_session_id) throw bad('No active session on this table');
+  res.json(await tx((conn, emit) => generateBill(conn, emit, { hotelId: req.user.hotelId, sessionId: t.current_session_id, discount: req.body.discount, tip: req.body.tip, user: req.user })));
+}));
+r.patch('/bills/:id', requirePerm('billing_payments'), validate(z.object({ discount: z.number().min(0).optional(), tip: z.number().min(0).optional() })),
+  ah(async (req, res) => res.json(await tx((conn, emit) => updateBillAdjustments(conn, emit, { hotelId: req.user.hotelId, billId: +req.params.id, discount: req.body.discount, tip: req.body.tip, user: req.user })))));
+r.post('/bills/:id/payments', requirePerm('billing_payments'), validate(z.object({ mode: z.enum(['CASH', 'ONLINE', 'CARD']), amount: z.number().positive(), received: z.number().positive().optional(), reference: z.string().max(100).optional() })),
+  ah(async (req, res) => res.status(201).json(await tx((conn, emit) => recordManualPayment(conn, emit, { hotelId: req.user.hotelId, billId: +req.params.id, ...req.body, user: req.user })))));
+// Dynamic payment QR (payment link for the exact outstanding amount)
+r.post('/bills/:id/online-link', requirePerm('billing_payments'), ah(async (req, res) => res.json(await createOnlinePayment({ hotelId: req.user.hotelId, billId: +req.params.id, kind: 'LINK', user: req.user }))));
+r.post('/bills/:id/sync', requirePerm('billing_payments'), ah(async (req, res) => res.json(await syncPendingPayments(req.user.hotelId, +req.params.id))));
+r.post('/bills/:id/reopen', requirePerm(...MGR), validate(z.object({ reason: z.string().min(3).max(255) })),
+  ah(async (req, res) => { await tx((conn, emit) => reopenBill(conn, emit, { hotelId: req.user.hotelId, billId: +req.params.id, user: req.user, reason: req.body.reason })); res.json({ ok: true }); }));
+r.get('/bills/:id/pdf', requirePerm('billing_payments', 'floor_view'), ah(async (req, res) => {
+  const hotel = await one('SELECT * FROM hotels WHERE id=?', [req.user.hotelId]);
+  const bill = await one('SELECT * FROM bills WHERE id=? AND hotel_id=?', [+req.params.id, req.user.hotelId]);
+  if (!bill) throw notFound('Bill not found');
+  const s = await one('SELECT table_id FROM table_sessions WHERE id=?', [bill.session_id]);
+  const table = await one('SELECT * FROM dining_tables WHERE id=?', [s.table_id]);
+  const items = await q("SELECT oi.* FROM order_items oi JOIN orders o ON o.id=oi.order_id WHERE o.session_id=? AND oi.status<>'CANCELLED'", [bill.session_id]);
+  res.type('pdf'); billPdf({ hotel, table, bill, items, payments: await q('SELECT * FROM payments WHERE bill_id=?', [bill.id]) }, res);
+}));
+
+// ---- Manager actions ----
+r.post('/tables/:id/transfer', requirePerm(...MGR), validate(z.object({ toTableId: z.number().int() })), ah(async (req, res) => {
+  await tx(async (conn, emit) => {
+    const hid = req.user.hotelId;
+    const from = await one('SELECT * FROM dining_tables WHERE id=? AND hotel_id=? FOR UPDATE', [+req.params.id, hid], conn);
+    const to = await one('SELECT * FROM dining_tables WHERE id=? AND hotel_id=? AND is_deleted=0 AND is_active=1 FOR UPDATE', [req.body.toTableId, hid], conn);
+    if (!from?.current_session_id || !to) throw bad('Invalid tables');
+    if (to.state !== 'AVAILABLE') throw conflict('Destination table is not free');
+    await conn.query('UPDATE table_sessions SET table_id=? WHERE id=?', [to.id, from.current_session_id]);
+    await conn.query('UPDATE orders SET table_id=? WHERE session_id=?', [to.id, from.current_session_id]);
+    await conn.query('UPDATE dining_tables SET state=?, current_session_id=?, state_changed_at=UTC_TIMESTAMP() WHERE id=?', [from.state, from.current_session_id, to.id]);
+    await conn.query("UPDATE dining_tables SET state='AVAILABLE', current_session_id=NULL, state_changed_at=UTC_TIMESTAMP() WHERE id=?", [from.id]);
+    await audit(conn, { hotelId: hid, userId: req.user.id, action: 'TABLE_TRANSFER', entity: 'table', entityId: from.id, before: { table: from.number }, after: { table: to.number } });
+    emit(hid, 'table.state_changed', { tableId: from.id, state: 'AVAILABLE' }, from.id);
+    emit(hid, 'table.state_changed', { tableId: to.id, state: from.state }, to.id);
+  });
+  res.json({ ok: true });
+}));
+r.post('/tables/:id/merge', requirePerm(...MGR), validate(z.object({ intoTableId: z.number().int() })), ah(async (req, res) => {
+  await tx(async (conn, emit) => {
+    const hid = req.user.hotelId;
+    const a = await one('SELECT * FROM dining_tables WHERE id=? AND hotel_id=? FOR UPDATE', [+req.params.id, hid], conn);
+    const b = await one('SELECT * FROM dining_tables WHERE id=? AND hotel_id=? FOR UPDATE', [req.body.intoTableId, hid], conn);
+    if (!a?.current_session_id || !b?.current_session_id || a.id === b.id) throw bad('Both tables need an active session');
+    if (a.state !== 'OCCUPIED' || b.state !== 'OCCUPIED') throw conflict('Reopen any generated bill before merging');
+    await conn.query('UPDATE orders SET session_id=?, table_id=? WHERE session_id=?', [b.current_session_id, b.id, a.current_session_id]);
+    await conn.query("UPDATE table_sessions SET status='VOID', closed_at=UTC_TIMESTAMP() WHERE id=?", [a.current_session_id]);
+    await conn.query("UPDATE dining_tables SET state='AVAILABLE', current_session_id=NULL, state_changed_at=UTC_TIMESTAMP() WHERE id=?", [a.id]);
+    await audit(conn, { hotelId: hid, userId: req.user.id, action: 'TABLE_MERGE', entity: 'table', entityId: a.id, after: { from: a.number, into: b.number } });
+    emit(hid, 'table.state_changed', { tableId: a.id, state: 'AVAILABLE' }, a.id);
+    emit(hid, 'order.created', { tableId: b.id, merged: true }, b.id);
+  });
+  res.json({ ok: true });
+}));
+// Force-release / clear an occupied table (e.g. guest walked out or accidental order)
+r.post('/tables/:id/release', requirePerm('void_reopen_transfer', 'billing_payments'), validate(z.object({ reason: z.string().min(2).max(255) })), ah(async (req, res) => {
+  await tx(async (conn, emit) => {
+    const hid = req.user.hotelId;
+    const t = await one('SELECT * FROM dining_tables WHERE id=? AND hotel_id=? FOR UPDATE', [+req.params.id, hid], conn);
+    if (!t) throw notFound('Table not found');
+    if (!t.current_session_id) {
+      await conn.query("UPDATE dining_tables SET state='AVAILABLE', state_changed_at=UTC_TIMESTAMP() WHERE id=?", [t.id]);
+      return;
+    }
+    const bill = await one('SELECT * FROM bills WHERE session_id=? FOR UPDATE', [t.current_session_id], conn);
+    if (bill && bill.paid_amount > 0 && !['OWNER', 'MANAGER'].includes(req.user.role)) {
+      throw conflict('Partial payment exists on this table. Only Manager/Owner can release it.');
+    }
+    if (bill && bill.status === 'PAID') throw conflict('Bill is already paid');
+    await conn.query("UPDATE table_sessions SET status='VOID', closed_at=UTC_TIMESTAMP() WHERE id=?", [t.current_session_id]);
+    if (bill) {
+      await conn.query("UPDATE bills SET status='VOID' WHERE id=?", [bill.id]);
+      await conn.query("UPDATE payments SET status='CANCELLED' WHERE bill_id=? AND status='PENDING'", [bill.id]);
+    }
+    await conn.query("UPDATE waiter_calls SET status='DONE', resolved_at=UTC_TIMESTAMP() WHERE table_id=? AND status='OPEN'", [t.id]);
+    await conn.query("UPDATE dining_tables SET state='AVAILABLE', current_session_id=NULL, state_changed_at=UTC_TIMESTAMP() WHERE id=?", [t.id]);
+    await audit(conn, { hotelId: hid, userId: req.user.id, action: 'TABLE_FORCE_RELEASED', entity: 'table', entityId: t.id, before: { state: t.state, sessionId: t.current_session_id }, reason: req.body.reason });
+    emit(hid, 'session.closed', { sessionId: t.current_session_id, tableId: t.id, voided: true }, t.id);
+    emit(hid, 'table.state_changed', { tableId: t.id, state: 'AVAILABLE' }, t.id);
+  });
+  res.json({ ok: true });
+}));
+
+// ---- Dashboard ----
+r.get('/pending', requirePerm(...FLOOR), ah(async (req, res) => {
+  const h = await one('SELECT pending_alert_minutes,tz_offset_minutes FROM hotels WHERE id=?', [req.user.hotelId]);
+  const rows = await q(`SELECT b.id billId,b.bill_number billNumber,b.total,b.paid_amount paid,b.generated_at generatedAt,t.id tableId,t.number tableNumber,t.area tableArea,
+      TIMESTAMPDIFF(MINUTE,b.generated_at,UTC_TIMESTAMP()) waitingMinutes FROM bills b JOIN table_sessions s ON s.id=b.session_id JOIN dining_tables t ON t.id=s.table_id
+      WHERE b.hotel_id=? AND b.status='PENDING' ORDER BY b.generated_at ASC`, [req.user.hotelId]);
+  res.json(rows.map(x => ({ ...x, due: r2(x.total - x.paid), alert: x.waitingMinutes >= h.pending_alert_minutes })));
+}));
+r.get('/counters', requirePerm(...FLOOR), ah(async (req, res) => {
+  const h = await one('SELECT tz_offset_minutes FROM hotels WHERE id=?', [req.user.hotelId]);
+  const day = `DATE(DATE_ADD(?, INTERVAL ? MINUTE)) = DATE(DATE_ADD(UTC_TIMESTAMP(), INTERVAL ? MINUTE))`;
+  const sales = await one(`SELECT COALESCE(SUM(total),0) sales, COUNT(*) bills FROM bills WHERE hotel_id=? AND status='PAID' AND DATE(DATE_ADD(paid_at, INTERVAL ? MINUTE)) = DATE(DATE_ADD(UTC_TIMESTAMP(), INTERVAL ? MINUTE))`, [req.user.hotelId, h.tz_offset_minutes, h.tz_offset_minutes]);
+  const split = await q(`SELECT mode, COALESCE(SUM(amount),0) amount FROM payments WHERE hotel_id=? AND status='SUCCESS' AND DATE(DATE_ADD(confirmed_at, INTERVAL ? MINUTE)) = DATE(DATE_ADD(UTC_TIMESTAMP(), INTERVAL ? MINUTE)) GROUP BY mode`, [req.user.hotelId, h.tz_offset_minutes, h.tz_offset_minutes]);
+  const open = await one("SELECT SUM(state<>'AVAILABLE') open, COUNT(*) total FROM dining_tables WHERE hotel_id=? AND is_deleted=0 AND is_active=1", [req.user.hotelId]);
+  const pend = await one("SELECT COALESCE(SUM(total-paid_amount),0) pending, COUNT(*) n FROM bills WHERE hotel_id=? AND status='PENDING'", [req.user.hotelId]);
+  const avg = await one("SELECT COALESCE(AVG(TIMESTAMPDIFF(MINUTE,opened_at,closed_at)),0) m FROM table_sessions WHERE hotel_id=? AND status='PAID_CLOSED' AND closed_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 7 DAY)", [req.user.hotelId]);
+  const refunds = await one('SELECT COALESCE(SUM(refund_amount),0) s FROM payments WHERE hotel_id=? AND refund_flag=1', [req.user.hotelId]);
+  const by = m => split.find(s => s.mode === m)?.amount || 0;
+  res.json({ todaySales: sales.sales, todayBills: sales.bills, cash: by('CASH'), online: by('ONLINE'), card: by('CARD'), openTables: +open.open || 0, totalTables: open.total, pendingAmount: pend.pending, pendingBills: pend.n, avgTurnoverMin: Math.round(avg.m), refundsToProcess: refunds.s });
+}));
+r.get('/staff-activity', requirePerm(...FLOOR, 'view_reports'), ah(async (req, res) => {
+  const h = await one('SELECT tz_offset_minutes FROM hotels WHERE id=?', [req.user.hotelId]);
+  const tz = h?.tz_offset_minutes || 330;
+  const rows = await q(`SELECT u.id,u.name,u.role,u.is_active,
+      (SELECT COUNT(*) FROM orders o WHERE o.created_by=u.id AND DATE(DATE_ADD(o.created_at, INTERVAL ? MINUTE))=DATE(DATE_ADD(UTC_TIMESTAMP(), INTERVAL ? MINUTE))) ordersToday,
+      (SELECT COUNT(*) FROM payments p WHERE p.confirmed_user_id=u.id AND p.status='SUCCESS' AND DATE(DATE_ADD(p.confirmed_at, INTERVAL ? MINUTE))=DATE(DATE_ADD(UTC_TIMESTAMP(), INTERVAL ? MINUTE))) paymentsToday,
+      (SELECT COALESCE(SUM(p.amount),0) FROM payments p WHERE p.confirmed_user_id=u.id AND p.status='SUCCESS' AND DATE(DATE_ADD(p.confirmed_at, INTERVAL ? MINUTE))=DATE(DATE_ADD(UTC_TIMESTAMP(), INTERVAL ? MINUTE))) collectedToday
+    FROM users u WHERE u.hotel_id=? ORDER BY collectedToday DESC, ordersToday DESC, u.id`, [tz, tz, tz, tz, tz, tz, req.user.hotelId]);
+  res.json(rows);
+}));
+r.get('/waiter-calls', requirePerm(...FLOOR, 'kitchen_access'), ah(async (req, res) => res.json(await q("SELECT w.id,w.type,w.created_at createdAt,t.number tableNumber,t.area tableArea,t.id tableId FROM waiter_calls w JOIN dining_tables t ON t.id=w.table_id WHERE w.hotel_id=? AND w.status='OPEN' ORDER BY w.id DESC", [req.user.hotelId]))));
+r.post('/waiter-calls/:id/resolve', requirePerm(...FLOOR, 'kitchen_access'), ah(async (req, res) => {
+  await q("UPDATE waiter_calls SET status='DONE', resolved_at=UTC_TIMESTAMP() WHERE id=? AND hotel_id=?", [+req.params.id, req.user.hotelId]); res.json({ ok: true });
+}));
+r.get('/audit', requirePerm('void_reopen_transfer', 'view_reports', 'manage_staff'), ah(async (req, res) => {
+  res.json(await q(`SELECT a.id,a.action,a.entity,a.entity_id entityId,a.before_json before_json,a.after_json after_json,a.reason,a.created_at createdAt,u.name userName
+    FROM audit_logs a LEFT JOIN users u ON u.id=a.user_id WHERE a.hotel_id=? ORDER BY a.id DESC LIMIT 200`, [req.user.hotelId]));
+}));
+r.get('/notifications', requirePerm('void_reopen_transfer', 'view_reports', 'manage_staff'), ah(async (req, res) => res.json(await q('SELECT * FROM notifications WHERE hotel_id=? ORDER BY id DESC LIMIT 30', [req.user.hotelId]))));
+export default r;

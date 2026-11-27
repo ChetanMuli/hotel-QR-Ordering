@@ -1,0 +1,979 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import QRCode from 'qrcode';
+import { api, BASE, openFile, money, errMsg } from '../api.js';
+import { useAuth, useToast } from '../store.js';
+import { Modal, Field, VegDot, STATE_STYLE } from '../ui.jsx';
+
+const DEFAULT_AREAS = ['Main Hall', 'AC Hall', 'Non-AC', 'Garden', 'Bar Lounge', 'Rooftop', 'Family Room', 'VIP'];
+
+export function SectionPage({ children }) {
+  return <div className="p-3 md:p-5">{children}</div>;
+}
+
+export default function Owner() {
+  const user = useAuth(s => s.user);
+  const p = user?.permissions || {};
+  const isOwner = user?.role === 'OWNER' || user?.role === 'SUPER_ADMIN';
+  const tabs = [
+    ...((isOwner || p.manage_tables_qr) ? ['Tables & QR'] : []),
+    ...((isOwner || p.manage_menu) ? ['Menu'] : []),
+    ...((isOwner || p.manage_staff) ? ['Staff'] : []),
+    ...((isOwner || p.settings_access) ? ['Settings'] : []),
+    ...((isOwner || p.view_reports) ? ['Reports'] : []),
+  ];
+  const [tab, setTab] = useState(tabs[0] || 'Reports');
+  useEffect(() => { if (tabs.length && !tabs.includes(tab)) setTab(tabs[0]); }, [tabs.join(',')]);
+
+  return (
+    <div className="p-3 md:p-5">
+      <div className="flex gap-2 overflow-x-auto mb-4">
+        {tabs.map(t => (
+          <button key={t} className={`btn whitespace-nowrap ${tab === t ? 'btn-primary' : 'btn-ghost'}`} onClick={() => setTab(t)}>
+            {t}
+          </button>
+        ))}
+      </div>
+      {tab === 'Menu' && <MenuAdmin />}
+      {tab === 'Tables & QR' && <TablesAdmin />}
+      {tab === 'Staff' && <StaffAdmin />}
+      {tab === 'Settings' && <SettingsAdmin />}
+      {tab === 'Reports' && <Reports />}
+    </div>
+  );
+}
+
+const useApi = (path) => {
+  const [d, setD] = useState(null);
+  const load = useCallback(() => api(path).then(setD).catch(e => useToast.getState().push(errMsg(e), 'error')), [path]);
+  useEffect(() => { load(); }, [load]);
+  return [d, load];
+};
+const toast = (m, k = 'ok') => useToast.getState().push(m, k);
+const wrap = (fn, ok, after) => async () => { try { await fn(); if (ok) toast(ok); after?.(); } catch (e) { toast(errMsg(e), 'error'); } };
+
+async function uploadImageFile(file, maxDim = 720) {
+  const dataUrl = await new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Could not read image file'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('Invalid image file'));
+      img.onload = () => {
+        const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(img.width * scale);
+        canvas.height = Math.round(img.height * scale);
+        canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL('image/jpeg', 0.82));
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+  const res = await api('/api/owner/upload-image', { method: 'POST', body: { dataUrl } });
+  return res.url;
+}
+
+function ImagePicker({ label, value, onChange, disabled }) {
+  const [uploading, setUploading] = useState(false);
+  const pick = async e => {
+    const f = e.target.files?.[0];
+    if (!f) return;
+    setUploading(true);
+    try {
+      const url = await uploadImageFile(f);
+      onChange(url);
+      toast('Image uploaded');
+    } catch (err) { toast(errMsg(err), 'error'); }
+    finally { setUploading(false); e.target.value = ''; }
+  };
+  return (
+    <div className="mb-3">
+      <span className="label">{label}</span>
+      <div className="flex items-center gap-3">
+        {value ? (
+          <img src={value} alt="Preview" className="w-16 h-16 rounded-xl object-cover border border-slate-200 bg-slate-50 shrink-0" />
+        ) : (
+          <div className="w-16 h-16 rounded-xl border border-dashed border-slate-300 bg-slate-50 grid place-items-center text-xl text-slate-400 shrink-0">📷</div>
+        )}
+        <div className="flex flex-wrap gap-2">
+          <label className={`btn btn-ghost !py-2 !min-h-[38px] text-xs cursor-pointer ${disabled || uploading ? 'opacity-50 pointer-events-none' : ''}`}>
+            {uploading ? 'Uploading…' : value ? 'Change Photo' : 'Upload Photo'}
+            <input type="file" accept="image/png,image/jpeg,image/webp" className="hidden" disabled={disabled || uploading} onChange={pick} />
+          </label>
+          {value && !disabled && (
+            <button type="button" className="btn btn-ghost !py-2 !min-h-[38px] text-xs text-pend" onClick={() => onChange('')}>Remove</button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function MenuAdmin() {
+  const hotel = useAuth(s => s.hotel);
+  const [cats, loadC] = useApi('/api/owner/categories');
+  const [items, loadI] = useApi('/api/owner/items');
+  const [edit, setEdit] = useState(null);
+  const [cedit, setCedit] = useState(null);
+  const [opt, setOpt] = useState(null);
+  const [imp, setImp] = useState(null); // bulk import modal
+  const [showLangs, setShowLangs] = useState(false);
+  const [search, setSearch] = useState('');
+  const [catFilter, setCatFilter] = useState('');
+  const reload = () => { loadC(); loadI(); };
+  const filtered = (items || []).filter(i => (!catFilter || i.category_id === +catFilter) && (!search || i.name.toLowerCase().includes(search.toLowerCase())));
+
+  const openEditItem = i => {
+    const half = i.options?.find(o => o.type === 'VARIANT' && o.name === 'Half');
+    setShowLangs(!!(i.name_mr || i.name_hi));
+    setEdit({
+      ...i,
+      is_veg: !!i.is_veg,
+      is_bestseller: !!i.is_bestseller,
+      spice_level: i.spice_level || '',
+      has_half_full: !!half,
+      half_price: half ? +(i.price + half.price_delta).toFixed(2) : Math.round(i.price * 0.65),
+    });
+  };
+
+  const saveItem = async () => {
+    if (!edit.name?.trim()) { toast('Dish name is required', 'error'); return; }
+    try {
+      const body = {
+        category_id: edit.category_id,
+        name: edit.name.trim(),
+        name_mr: edit.name_mr?.trim() || null,
+        name_hi: edit.name_hi?.trim() || null,
+        description: edit.description?.trim() || null,
+        price: +edit.price,
+        is_veg: !!edit.is_veg,
+        is_bestseller: !!edit.is_bestseller,
+        spice_level: edit.spice_level || '',
+        image_url: edit.image_url || '',
+        is_available: !!edit.is_available,
+        sort_order: +edit.sort_order || 0,
+      };
+      let itemId = edit.id;
+      if (itemId) await api(`/api/owner/items/${itemId}`, { method: 'PUT', body });
+      else itemId = (await api('/api/owner/items', { method: 'POST', body })).id;
+      if (edit.has_half_full || edit.options?.some(o => o.type === 'VARIANT' && ['Half', 'Full'].includes(o.name))) {
+        await api(`/api/owner/items/${itemId}/half-full`, { method: 'PUT', body: { enabled: !!edit.has_half_full, half_price: +edit.half_price || 0 } });
+      }
+      toast('Saved');
+      setEdit(null);
+      reload();
+    } catch (e) { toast(errMsg(e), 'error'); }
+  };
+
+  const onImportFile = e => {
+    const f = e.target.files?.[0];
+    if (!f) return;
+    const reader = new FileReader();
+    if (f.name.toLowerCase().endsWith('.xlsx')) {
+      reader.onload = () => setImp(x => ({ ...x, fileName: f.name, base64Xlsx: reader.result, csvText: '' }));
+      reader.readAsDataURL(f);
+    } else {
+      reader.onload = () => setImp(x => ({ ...x, fileName: f.name, csvText: String(reader.result || ''), base64Xlsx: '' }));
+      reader.readAsText(f);
+    }
+    e.target.value = '';
+  };
+
+  const runImport = async () => {
+    try {
+      const r = await api('/api/owner/menu/import', {
+        method: 'POST',
+        body: imp.base64Xlsx ? { base64Xlsx: imp.base64Xlsx } : { csvText: imp.csvText },
+      });
+      toast(`Imported ${r.itemsCreated} dishes across ${r.categoriesCreated} new categories ✓`);
+      setImp(null);
+      reload();
+    } catch (e) { toast(errMsg(e), 'error'); }
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="card">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+          <div>
+            <h3 className="font-heading font-semibold">Categories ({cats?.length || 0})</h3>
+            <p className="text-xs text-slate-500">Route Food categories to Kitchen and Drinks/Alcohol to Bar.</p>
+          </div>
+          <div className="flex gap-2">
+            <button className="btn btn-ghost" onClick={() => setImp({ csvText: 'Starters,KITCHEN,Crispy Paneer,Y,220,140,Medium,Y,Crispy spiced paneer\nBar & Alcoholic Drinks,BAR,Bira Blonde Beer,Y,260,,,N,Chilled craft beer', base64Xlsx: '', fileName: '' })}>📥 Bulk Import Menu</button>
+            <button className="btn btn-primary" onClick={() => { setShowLangs(false); setCedit({ name: '', name_mr: '', name_hi: '', station: 'KITCHEN', sort_order: 0, is_active: true }); }}>+ Category</button>
+          </div>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {cats?.map(c => (
+            <button key={c.id} className="btn btn-ghost" onClick={() => { setShowLangs(!!(c.name_mr || c.name_hi)); setCedit(c); }}>
+              {c.station === 'BAR' ? '🍸 ' : '🍳 '}{c.name} <span className="text-xs text-slate-400">{c.station}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="card overflow-x-auto">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <h3 className="font-heading font-semibold">Menu Items ({filtered.length})</h3>
+          <div className="flex flex-wrap gap-2 items-center">
+            <input className="input !w-44 !min-h-[40px] !py-1.5" placeholder="Search item…" value={search} onChange={e => setSearch(e.target.value)} />
+            <select className="input !w-40 !min-h-[40px] !py-1.5" value={catFilter} onChange={e => setCatFilter(e.target.value)}>
+              <option value="">All categories</option>
+              {cats?.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
+            <button className="btn btn-primary" disabled={!cats?.length} onClick={() => { setShowLangs(false); setEdit({ category_id: cats[0].id, name: '', name_mr: '', name_hi: '', description: '', price: 150, is_veg: true, is_bestseller: false, spice_level: '', image_url: '', is_available: true, sort_order: 0, has_half_full: false, half_price: 100 }); }}>+ Dish / Drink</button>
+          </div>
+        </div>
+        <table className="w-full zebra">
+          <thead><tr><th className="th">Item</th><th className="th">Category</th><th className="th">Price</th><th className="th">Half / Full &amp; Options</th><th className="th">Stock</th><th /></tr></thead>
+          <tbody>
+            {filtered.map(i => (
+              <tr key={i.id}>
+                <td className="td">
+                  <div className="flex items-center gap-2">
+                    {i.image_url && <img src={i.image_url} alt="" className="w-9 h-9 rounded-lg object-cover shrink-0" />}
+                    <VegDot veg={i.is_veg} />
+                    <div>
+                      <div className="font-medium flex items-center gap-1.5">
+                        {i.name}
+                        {!!i.is_bestseller && <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">⭐</span>}
+                      </div>
+                      {i.spice_level && <span className="text-[11px] text-slate-400">{i.spice_level}</span>}
+                    </div>
+                  </div>
+                </td>
+                <td className="td">{cats?.find(c => c.id === i.category_id)?.name}</td>
+                <td className="td font-medium">{money(i.price)}</td>
+                <td className="td text-xs">
+                  {i.options.map(o => (
+                    <span key={o.id} className="inline-block bg-slate-100 rounded px-1.5 py-0.5 mr-1 mb-1">
+                      {o.name} ({money(i.price + o.price_delta)})
+                      <button className="text-pend ml-1" onClick={wrap(() => api(`/api/owner/options/${o.id}`, { method: 'DELETE' }), 'Removed', reload)}>×</button>
+                    </span>
+                  ))}
+                  <button className="text-brand font-medium" onClick={() => setOpt({ item: i, type: 'VARIANT', name: '', price_delta: 0 })}>+ option</button>
+                </td>
+                <td className="td">
+                  <button
+                    className={`px-2 py-1 rounded-full text-xs font-medium ${i.is_available ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}
+                    onClick={wrap(() => api(`/api/staff/menu-items/${i.id}/availability`, { method: 'POST', body: { available: !i.is_available } }), i.is_available ? 'Marked out of stock' : 'Marked available', reload)}
+                  >
+                    {i.is_available ? 'Available' : 'Out of stock'}
+                  </button>
+                </td>
+                <td className="td whitespace-nowrap"><button className="btn btn-ghost !py-1" onClick={() => openEditItem(i)}>Edit</button></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      {imp && (
+        <Modal title="Bulk Menu Import (CSV / Excel)" onClose={() => setImp(null)} wide>
+          <div className="space-y-3">
+            <p className="text-xs text-slate-600">
+              Upload an <b>.xlsx</b> or <b>.csv</b> file (or edit the CSV rows below) to create all categories, dishes, Half/Full pricing, Veg/Non-Veg, and Bar drinks at once.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" className="btn btn-ghost !py-2 text-xs" onClick={() => openFile('/api/owner/menu/template.xlsx', { download: 'menu-import-template.xlsx' })}>⬇ Download Excel Template (.xlsx)</button>
+              <button type="button" className="btn btn-ghost !py-2 text-xs" onClick={() => openFile('/api/owner/menu/template.csv', { download: 'menu-import-template.csv' })}>⬇ Download CSV Template</button>
+              <label className="btn btn-primary !py-2 text-xs cursor-pointer">
+                📂 Choose .xlsx / .csv File
+                <input type="file" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" className="hidden" onChange={onImportFile} />
+              </label>
+            </div>
+            {imp.fileName && <div className="text-xs text-free font-semibold">Selected file: {imp.fileName}</div>}
+            {!imp.base64Xlsx && (
+              <Field label="Or Paste CSV Rows (Category, Station, Name, Veg Y/N, Price, Half Price, Spice, Bestseller Y/N, Description)">
+                <textarea className="input !min-h-[140px] font-mono text-xs" value={imp.csvText} onChange={e => setImp({ ...imp, csvText: e.target.value })} />
+              </Field>
+            )}
+            <button className="btn btn-primary w-full" onClick={runImport}>Import Full Menu Now</button>
+          </div>
+        </Modal>
+      )}
+
+      {cedit && (
+        <Modal title={cedit.id ? 'Edit category' : 'New category'} onClose={() => setCedit(null)}>
+          <Field label="Category Name"><input className="input" placeholder="e.g. Starters, Bar & Cocktails" value={cedit.name} onChange={e => setCedit({ ...cedit, name: e.target.value })} /></Field>
+          <div className="grid grid-cols-2 gap-2">
+            <Field label="Station">
+              <select className="input" value={cedit.station} onChange={e => setCedit({ ...cedit, station: e.target.value })}>
+                <option value="KITCHEN">🍳 KITCHEN (Food)</option>
+                <option value="BAR">🍸 BAR (Drinks / Alcohol){hotel?.has_bar ? '' : ' — Enable Bar in Settings'}</option>
+              </select>
+            </Field>
+            <Field label="Sort order"><input className="input" type="number" value={cedit.sort_order} onChange={e => setCedit({ ...cedit, sort_order: +e.target.value })} /></Field>
+          </div>
+          <button type="button" className="text-xs text-brand font-medium mb-3" onClick={() => setShowLangs(s => !s)}>
+            {showLangs ? '▾ Hide Marathi / Hindi (Optional)' : '▸ Add Marathi / Hindi translations (Optional)'}
+          </button>
+          {showLangs && (
+            <div className="grid grid-cols-2 gap-2">
+              <Field label="मराठी (Optional)"><input className="input" value={cedit.name_mr || ''} onChange={e => setCedit({ ...cedit, name_mr: e.target.value })} /></Field>
+              <Field label="हिन्दी (Optional)"><input className="input" value={cedit.name_hi || ''} onChange={e => setCedit({ ...cedit, name_hi: e.target.value })} /></Field>
+            </div>
+          )}
+          <div className="flex gap-2">
+            <button className="btn btn-primary flex-1" onClick={wrap(() => api(cedit.id ? `/api/owner/categories/${cedit.id}` : '/api/owner/categories', { method: cedit.id ? 'PUT' : 'POST', body: { name: cedit.name, name_mr: cedit.name_mr || null, name_hi: cedit.name_hi || null, station: cedit.station, sort_order: cedit.sort_order, is_active: !!cedit.is_active } }), 'Saved', () => { setCedit(null); reload(); })}>Save</button>
+            {cedit.id && <button className="btn btn-danger" onClick={() => confirm('Delete category?') && wrap(() => api(`/api/owner/categories/${cedit.id}`, { method: 'DELETE' }), 'Deleted', () => { setCedit(null); reload(); })()}>Delete</button>}
+          </div>
+        </Modal>
+      )}
+
+      {edit && (
+        <Modal title={edit.id ? 'Edit Dish / Drink' : 'Add New Dish / Drink'} onClose={() => setEdit(null)}>
+          <div className="mb-3">
+            <span className="label">Food Type (Required)</span>
+            <div className="grid grid-cols-2 gap-2">
+              <button type="button" onClick={() => setEdit({ ...edit, is_veg: true })} className={`btn !min-h-[42px] ${edit.is_veg ? 'bg-green-600 text-white' : 'btn-ghost'}`}>🟢 Veg</button>
+              <button type="button" onClick={() => setEdit({ ...edit, is_veg: false })} className={`btn !min-h-[42px] ${!edit.is_veg ? 'bg-red-600 text-white' : 'btn-ghost'}`}>🔴 Non-Veg</button>
+            </div>
+          </div>
+
+          <Field label="Category"><select className="input" value={edit.category_id} onChange={e => setEdit({ ...edit, category_id: +e.target.value })}>{cats.map(c => <option key={c.id} value={c.id}>{c.station === 'BAR' ? '🍸 ' : '🍳 '}{c.name}</option>)}</select></Field>
+          <Field label="Dish / Drink Name"><input className="input" placeholder="e.g. Paneer Tikka, Kingfisher Beer" value={edit.name} onChange={e => setEdit({ ...edit, name: e.target.value })} /></Field>
+          <Field label="Description (Optional)"><input className="input" placeholder="Short description for guests…" value={edit.description || ''} onChange={e => setEdit({ ...edit, description: e.target.value })} /></Field>
+
+          <ImagePicker label="Dish Photo (Optional)" value={edit.image_url || ''} onChange={url => setEdit({ ...edit, image_url: url })} />
+
+          <div className="grid grid-cols-2 gap-2">
+            <Field label={edit.has_half_full ? 'Full Price (₹)' : 'Price (₹)'}><input className="input" type="number" min="0" value={edit.price} onChange={e => setEdit({ ...edit, price: +e.target.value })} /></Field>
+            <Field label="Spice Level">
+              <select className="input" value={edit.spice_level || ''} onChange={e => setEdit({ ...edit, spice_level: e.target.value })}>
+                <option value="">None / Not applicable</option>
+                <option value="Mild">Mild</option>
+                <option value="Medium">Medium</option>
+                <option value="Spicy">Spicy</option>
+              </select>
+            </Field>
+          </div>
+
+          <div className="rounded-xl bg-slate-50 p-3 mb-3 space-y-2">
+            <label className="flex items-center gap-2 text-sm font-medium cursor-pointer">
+              <input type="checkbox" checked={!!edit.has_half_full} onChange={e => setEdit({ ...edit, has_half_full: e.target.checked })} />
+              Offer Half &amp; Full portions
+            </label>
+            {edit.has_half_full && (
+              <div className="grid grid-cols-2 gap-2">
+                <Field label="Half Price (₹)"><input className="input" type="number" min="0" value={edit.half_price} onChange={e => setEdit({ ...edit, half_price: +e.target.value })} /></Field>
+                <Field label="Full Price (₹)"><input className="input bg-slate-100" readOnly value={edit.price} /></Field>
+              </div>
+            )}
+          </div>
+
+          <div className="flex flex-wrap gap-4 mb-3 text-sm">
+            <label className="flex items-center gap-1.5 cursor-pointer"><input type="checkbox" checked={!!edit.is_bestseller} onChange={e => setEdit({ ...edit, is_bestseller: e.target.checked })} /> ⭐ Mark as Bestseller</label>
+            <label className="flex items-center gap-1.5 cursor-pointer"><input type="checkbox" checked={!!edit.is_available} onChange={e => setEdit({ ...edit, is_available: e.target.checked })} /> Available now</label>
+          </div>
+
+          <button type="button" className="text-xs text-brand font-medium mb-3 block" onClick={() => setShowLangs(s => !s)}>
+            {showLangs ? '▾ Hide Marathi / Hindi (Optional)' : '▸ Add Marathi / Hindi translations (Optional)'}
+          </button>
+          {showLangs && (
+            <div className="grid grid-cols-2 gap-2">
+              <Field label="मराठी (Optional)"><input className="input" value={edit.name_mr || ''} onChange={e => setEdit({ ...edit, name_mr: e.target.value })} /></Field>
+              <Field label="हिन्दी (Optional)"><input className="input" value={edit.name_hi || ''} onChange={e => setEdit({ ...edit, name_hi: e.target.value })} /></Field>
+            </div>
+          )}
+
+          <div className="flex gap-2">
+            <button className="btn btn-primary flex-1" onClick={saveItem}>Save Dish</button>
+            {edit.id && <button className="btn btn-danger" onClick={() => confirm('Delete item?') && wrap(() => api(`/api/owner/items/${edit.id}`, { method: 'DELETE' }), 'Deleted', () => { setEdit(null); reload(); })()}>Delete</button>}
+          </div>
+        </Modal>
+      )}
+
+      {opt && (
+        <Modal title={`Option for ${opt.item.name}`} onClose={() => setOpt(null)}>
+          <Field label="Type"><select className="input" value={opt.type} onChange={e => setOpt({ ...opt, type: e.target.value })}><option value="VARIANT">Variant (size/portion — pick one)</option><option value="ADDON">Add-on (pick many)</option></select></Field>
+          <Field label="Name (e.g. Half, Full, 30ml, 60ml, Pint, Extra Cheese)"><input className="input" value={opt.name} onChange={e => setOpt({ ...opt, name: e.target.value })} /></Field>
+          <Field label="Price difference from base ₹ (e.g. -60 for Half, +30 for Extra)"><input className="input" type="number" value={opt.price_delta} onChange={e => setOpt({ ...opt, price_delta: +e.target.value })} /></Field>
+          <button className="btn btn-primary w-full" disabled={!opt.name} onClick={wrap(() => api(`/api/owner/items/${opt.item.id}/options`, { method: 'POST', body: { type: opt.type, name: opt.name, price_delta: opt.price_delta } }), 'Added', () => { setOpt(null); reload(); })}>Add</button>
+        </Modal>
+      )}
+    </div>
+  );
+}
+
+export function TablesAdmin({ hotelOverride }) {
+  const [tables, load] = useApi('/api/owner/tables');
+  const authHotel = useAuth(s => s.hotel);
+  const hotel = hotelOverride || authHotel;
+  const sub = useAuth(s => s.subscription);
+  const [addMode, setAddMode] = useState('single');
+  const [singleNum, setSingleNum] = useState('');
+  const [area, setArea] = useState('Main Hall');
+  const [customArea, setCustomArea] = useState('');
+  const [bulk, setBulk] = useState({ prefix: '', start: 1, count: 1 });
+  const [bulkInitialized, setBulkInitialized] = useState(false);
+  const [nums, setNums] = useState('');
+  const [areaFilter, setAreaFilter] = useState('ALL');
+  const [view, setView] = useState('cards');
+  const [qrImgs, setQrImgs] = useState({});
+  const [preview, setPreview] = useState(null);
+  const [editTable, setEditTable] = useState(null);
+
+  const tableUrl = t => `${window.location.origin}/t/${t.slug || hotel?.slug}/${t.qr_token}`;
+  const effectiveArea = area === '__CUSTOM__' ? (customArea.trim() || 'Main Hall') : area;
+
+  useEffect(() => {
+    if (!tables?.length) return;
+    let alive = true;
+    (async () => {
+      const map = {};
+      for (const t of tables) {
+        map[t.id] = await QRCode.toDataURL(tableUrl(t), { width: 320, margin: 1, color: { dark: '#0F172A', light: '#FFFFFF' } });
+      }
+      if (alive) setQrImgs(map);
+    })();
+    return () => { alive = false; };
+  }, [tables, hotel?.slug]);
+
+  useEffect(() => {
+    if (!tables || bulkInitialized) return;
+    const numeric = tables.map(t => Number(t.number)).filter(n => Number.isInteger(n) && n > 0);
+    const next = numeric.length ? Math.max(...numeric) + 1 : 1;
+    setBulk(b => ({ ...b, start: next }));
+    setSingleNum(String(next));
+    setBulkInitialized(true);
+  }, [tables, bulkInitialized]);
+
+  const bulkNumbers = () => {
+    const s = Math.max(1, Math.floor(+bulk.start || 1));
+    const c = Math.max(1, Math.min(50, Math.floor(+bulk.count || 1)));
+    const out = [];
+    for (let i = 0; i < c; i++) out.push(`${bulk.prefix.trim()}${s + i}`);
+    return out;
+  };
+
+  const addSingle = wrap(
+    () => api('/api/owner/tables', { method: 'POST', body: { numbers: [singleNum.trim()], area: effectiveArea } }),
+    `Table ${singleNum.trim()} created with QR`,
+    () => {
+      const n = Number(singleNum);
+      setSingleNum(Number.isInteger(n) && n > 0 ? String(n + 1) : '');
+      load();
+    }
+  );
+  const addBulk = wrap(
+    () => api('/api/owner/tables', { method: 'POST', body: { numbers: bulkNumbers(), area: effectiveArea } }),
+    `${bulkNumbers().length} table(s) created with QR`,
+    () => {
+      const s = Math.max(1, Math.floor(+bulk.start || 1));
+      const c = Math.max(1, Math.floor(+bulk.count || 1));
+      setBulk(b => ({ ...b, start: s + c }));
+      load();
+    }
+  );
+  const addCustom = wrap(
+    () => api('/api/owner/tables', { method: 'POST', body: { numbers: nums.split(',').map(s => s.trim()).filter(Boolean), area: effectiveArea } }),
+    'Tables & QR codes created',
+    () => { setNums(''); load(); }
+  );
+
+  const downloadQrCard = async t => {
+    const url = tableUrl(t);
+    const qrData = await QRCode.toDataURL(url, { width: 520, margin: 2, color: { dark: '#0F172A', light: '#FFFFFF' } });
+    const canvas = document.createElement('canvas');
+    canvas.width = 640;
+    canvas.height = 840;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.strokeStyle = hotel?.brand_color || '#EA580C';
+    ctx.lineWidth = 12;
+    ctx.strokeRect(20, 20, canvas.width - 40, canvas.height - 40);
+    ctx.fillStyle = hotel?.brand_color || '#EA580C';
+    ctx.font = 'bold 34px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(hotel?.name || 'Hotel QR Ordering', canvas.width / 2, 95);
+    const img = new Image();
+    img.onload = () => {
+      ctx.drawImage(img, 80, 140, 480, 480);
+      ctx.fillStyle = '#0F172A';
+      ctx.font = 'bold 52px sans-serif';
+      ctx.fillText(`Table ${t.number}`, canvas.width / 2, 685);
+      ctx.fillStyle = '#475569';
+      ctx.font = '26px sans-serif';
+      ctx.fillText(t.area || 'Main Hall', canvas.width / 2, 730);
+      ctx.fillStyle = '#64748B';
+      ctx.font = '22px sans-serif';
+      ctx.fillText('Scan to view menu, order & pay', canvas.width / 2, 775);
+      const a = document.createElement('a');
+      a.href = canvas.toDataURL('image/png');
+      a.download = `table-${t.number}-qr.png`;
+      a.click();
+    };
+    img.src = qrData;
+  };
+
+  const areas = useMemo(() => ['ALL', ...new Set((tables || []).map(t => t.area || 'Main Hall'))], [tables]);
+  const visible = useMemo(() => (tables || []).filter(t => areaFilter === 'ALL' || (t.area || 'Main Hall') === areaFilter), [tables, areaFilter]);
+  const maxTables = sub?.limits?.maxTables;
+  const used = tables?.length || 0;
+
+  return (
+    <div className="space-y-4">
+      <div className="card">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <div>
+            <h3 className="font-heading font-semibold text-lg">Tables, Areas &amp; QR Codes</h3>
+            <p className="text-xs text-slate-500">
+              Organize tables by area (Garden, AC, Non-AC, Bar) and generate unique QR codes. {maxTables ? `Using ${used} of ${maxTables} tables (${sub?.plan} plan).` : `Total tables: ${used}`}
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button className="btn btn-primary" onClick={() => openFile(`/api/owner/tables-qr.pdf?origin=${encodeURIComponent(window.location.origin)}`)}>
+              🖨 Printable QR Sheet (PDF)
+            </button>
+            <div className="flex rounded-xl border overflow-hidden">
+              {[['cards', 'QR Cards'], ['list', 'Table List']].map(([k, l]) => (
+                <button key={k} className={`px-3 py-2 text-sm font-medium ${view === k ? 'bg-ink text-white' : 'bg-white text-ink'}`} onClick={() => setView(k)}>{l}</button>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        <div className="grid sm:grid-cols-2 gap-2 mb-3 bg-slate-50 p-3 rounded-xl">
+          <Field label="Select Area / Section">
+            <select className="input" value={area} onChange={e => setArea(e.target.value)}>
+              {DEFAULT_AREAS.map(a => <option key={a} value={a}>{a}</option>)}
+              <option value="__CUSTOM__">+ Custom Area Name…</option>
+            </select>
+          </Field>
+          {area === '__CUSTOM__' ? (
+            <Field label="Custom Area Name"><input className="input" placeholder="e.g. Poolside, Terrace" value={customArea} onChange={e => setCustomArea(e.target.value)} /></Field>
+          ) : (
+            <div className="flex items-end mb-3">
+              <div className="flex gap-1.5 flex-wrap">
+                {[['single', 'Add 1 Table'], ['bulk', 'Bulk Add (Exact Count)'], ['custom', 'Comma List']].map(([k, l]) => (
+                  <button key={k} type="button" className={`btn !py-2 !px-3 !min-h-[44px] text-xs ${addMode === k ? 'btn-primary' : 'btn-ghost'}`} onClick={() => setAddMode(k)}>{l}</button>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+
+        {area === '__CUSTOM__' && (
+          <div className="flex gap-1.5 flex-wrap mb-3">
+            {[['single', 'Add 1 Table'], ['bulk', 'Bulk Add (Exact Count)'], ['custom', 'Comma List']].map(([k, l]) => (
+              <button key={k} type="button" className={`btn !py-2 !px-3 text-xs ${addMode === k ? 'btn-primary' : 'btn-ghost'}`} onClick={() => setAddMode(k)}>{l}</button>
+            ))}
+          </div>
+        )}
+
+        {addMode === 'single' && (
+          <div className="flex flex-wrap gap-2 items-end bg-slate-50 p-3 rounded-xl">
+            <div className="flex-1 min-w-[200px]">
+              <Field label={`Table Number (Area: ${effectiveArea})`}><input className="input" placeholder="e.g. 9, G-1, AC-4" value={singleNum} onChange={e => setSingleNum(e.target.value)} /></Field>
+            </div>
+            <button className="btn btn-primary mb-3" disabled={!singleNum.trim()} onClick={addSingle}>+ Add 1 Table &amp; Create QR</button>
+          </div>
+        )}
+
+        {addMode === 'bulk' && (
+          <div className="grid sm:grid-cols-4 gap-2 items-end bg-slate-50 p-3 rounded-xl">
+            <Field label="Prefix (optional, e.g. G-)"><input className="input" placeholder="Optional" value={bulk.prefix} onChange={e => setBulk({ ...bulk, prefix: e.target.value })} /></Field>
+            <Field label="Start Number"><input className="input" type="number" min="1" value={bulk.start} onChange={e => setBulk({ ...bulk, start: e.target.value })} /></Field>
+            <Field label="How many tables to add?"><input className="input" type="number" min="1" max="50" value={bulk.count} onChange={e => setBulk({ ...bulk, count: e.target.value })} /></Field>
+            <div className="mb-3">
+              <button className="btn btn-primary w-full" onClick={addBulk}>+ Add {bulkNumbers().length} Table(s)</button>
+            </div>
+            <div className="sm:col-span-4 text-xs text-slate-500">Will create in <b>{effectiveArea}</b>: {bulkNumbers().slice(0, 10).join(', ')}{bulkNumbers().length > 10 ? ` … (${bulkNumbers().length} total)` : ''}</div>
+          </div>
+        )}
+
+        {addMode === 'custom' && (
+          <div className="flex flex-wrap gap-2 items-end bg-slate-50 p-3 rounded-xl">
+            <div className="flex-1 min-w-[220px]">
+              <Field label={`Comma-separated names (Area: ${effectiveArea})`}>
+                <input className="input" placeholder="A1, A2, Rooftop-1" value={nums} onChange={e => setNums(e.target.value)} />
+              </Field>
+            </div>
+            <button className="btn btn-primary mb-3" disabled={!nums.trim()} onClick={addCustom}>+ Add Tables &amp; Generate QR</button>
+          </div>
+        )}
+      </div>
+
+      <div className="flex gap-2 overflow-x-auto pb-1">
+        {areas.map(a => (
+          <button key={a} className={`px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap border ${areaFilter === a ? 'bg-ink text-white border-ink' : 'bg-white border-slate-200'}`} onClick={() => setAreaFilter(a)}>
+            {a === 'ALL' ? `All Areas (${tables?.length || 0})` : `${a} (${(tables || []).filter(t => (t.area || 'Main Hall') === a).length})`}
+          </button>
+        ))}
+      </div>
+
+      {view === 'cards' ? (
+        <div className="grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+          {visible.map(t => {
+            const url = tableUrl(t);
+            const st = t.is_active ? t.state : 'DISABLED';
+            return (
+              <div key={t.id} className="card flex flex-col items-center text-center gap-2">
+                <div className="w-full flex items-start justify-between gap-1">
+                  <div className="text-left">
+                    <div className="font-heading font-bold text-xl leading-tight">Table {t.number}</div>
+                    <span className="inline-block text-[11px] font-medium px-2 py-0.5 rounded bg-slate-100 text-slate-600 mt-0.5">{t.area || 'Main Hall'}</span>
+                  </div>
+                  <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${STATE_STYLE[st]}`}>{st.replace('_', ' ')}</span>
+                </div>
+                {qrImgs[t.id] ? (
+                  <button type="button" onClick={() => setPreview(t)} className="p-2 rounded-xl border bg-white hover:shadow transition" title="Click to enlarge QR">
+                    <img src={qrImgs[t.id]} alt={`QR Table ${t.number}`} className="w-40 h-40" />
+                  </button>
+                ) : (
+                  <div className="w-44 h-44 rounded-xl bg-slate-100 grid place-items-center text-xs text-slate-400">Generating QR…</div>
+                )}
+                <div className="grid grid-cols-2 gap-1.5 w-full mt-1">
+                  <a href={url} target="_blank" rel="noreferrer" className="btn btn-primary !py-2 !min-h-[38px] text-xs">📱 Open Menu</a>
+                  <button className="btn btn-ghost !py-2 !min-h-[38px] text-xs" onClick={() => downloadQrCard(t)}>⬇ PNG Card</button>
+                  <button className="btn btn-ghost !py-1.5 !min-h-[36px] text-xs" onClick={() => { navigator.clipboard?.writeText(url); toast('QR link copied'); }}>Copy Link</button>
+                  <button className="btn btn-ghost !py-1.5 !min-h-[36px] text-xs" onClick={() => setEditTable({ id: t.id, number: t.number, area: t.area || 'Main Hall' })}>Edit / Area</button>
+                </div>
+                <div className="flex gap-1.5 w-full text-xs pt-1 border-t">
+                  <button className="btn btn-ghost flex-1 !py-1.5 !min-h-[34px] text-xs" onClick={() => confirm('Old printed QR will stop working. Generate a new QR token?') && wrap(() => api(`/api/owner/tables/${t.id}/regenerate-token`, { method: 'POST' }), 'New QR token generated', load)()}>🔄 New QR</button>
+                  <button className="btn btn-ghost flex-1 !py-1.5 !min-h-[34px] text-xs" onClick={wrap(() => api(`/api/owner/tables/${t.id}`, { method: 'PATCH', body: { is_active: !t.is_active } }), 'Updated', load)}>{t.is_active ? 'Disable' : 'Enable'}</button>
+                  <button className="btn btn-ghost !py-1.5 !min-h-[34px] text-xs text-pend" onClick={() => confirm(`Delete Table ${t.number}?`) && wrap(() => api(`/api/owner/tables/${t.id}`, { method: 'DELETE' }), 'Deleted', load)()}>🗑</button>
+                </div>
+              </div>
+            );
+          })}
+          {tables && !visible.length && <div className="card sm:col-span-2 lg:col-span-4 text-center py-10 text-slate-500">No tables in this area yet.</div>}
+        </div>
+      ) : (
+        <div className="card overflow-x-auto">
+          <table className="w-full zebra">
+            <thead><tr><th className="th">Table</th><th className="th">Area</th><th className="th">State</th><th className="th">QR Link</th><th /></tr></thead>
+            <tbody>
+              {visible.map(t => {
+                const url = tableUrl(t);
+                return (
+                  <tr key={t.id}>
+                    <td className="td font-semibold">Table {t.number}</td>
+                    <td className="td">{t.area || 'Main Hall'}</td>
+                    <td className="td">{t.is_active ? t.state : 'DISABLED'}</td>
+                    <td className="td text-xs max-w-xs truncate"><a className="text-brand underline" href={url} target="_blank" rel="noreferrer">{url}</a></td>
+                    <td className="td whitespace-nowrap space-x-1">
+                      <button className="btn btn-ghost !py-1" onClick={() => setPreview(t)}>View QR</button>
+                      <button className="btn btn-ghost !py-1" onClick={() => setEditTable({ id: t.id, number: t.number, area: t.area || 'Main Hall' })}>Edit</button>
+                      <button className="btn btn-ghost !py-1" onClick={() => downloadQrCard(t)}>PNG</button>
+                      <button className="btn btn-ghost !py-1" onClick={() => { navigator.clipboard?.writeText(url); toast('Link copied'); }}>Copy</button>
+                      <button className="btn btn-ghost !py-1 text-pend" onClick={() => confirm('Delete table?') && wrap(() => api(`/api/owner/tables/${t.id}`, { method: 'DELETE' }), 'Deleted', load)()}>Delete</button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {preview && (
+        <Modal title={`Table ${preview.number} · ${preview.area || 'Main Hall'}`} onClose={() => setPreview(null)}>
+          <div className="text-center space-y-3">
+            <div className="text-sm font-semibold text-brand">{hotel?.name}</div>
+            {qrImgs[preview.id] && <img src={qrImgs[preview.id]} alt={`QR Table ${preview.number}`} className="mx-auto w-64 h-64 border rounded-2xl p-2" />}
+            <div className="text-xs text-slate-500 break-all bg-slate-50 p-2 rounded-lg">{tableUrl(preview)}</div>
+            <div className="flex gap-2">
+              <a href={tableUrl(preview)} target="_blank" rel="noreferrer" className="btn btn-primary flex-1">Open Guest Page</a>
+              <button className="btn btn-ghost flex-1" onClick={() => downloadQrCard(preview)}>Download PNG</button>
+            </div>
+          </div>
+        </Modal>
+      )}
+
+      {editTable && (
+        <Modal title={`Edit Table ${editTable.number}`} onClose={() => setEditTable(null)}>
+          <Field label="Table Number"><input className="input" value={editTable.number} onChange={e => setEditTable({ ...editTable, number: e.target.value })} /></Field>
+          <Field label="Area / Section">
+            <input className="input" list="hotel-areas" value={editTable.area} onChange={e => setEditTable({ ...editTable, area: e.target.value })} />
+            <datalist id="hotel-areas">{DEFAULT_AREAS.map(a => <option key={a} value={a} />)}</datalist>
+          </Field>
+          <button className="btn btn-primary w-full" onClick={wrap(() => api(`/api/owner/tables/${editTable.id}`, { method: 'PATCH', body: { number: editTable.number, area: editTable.area } }), 'Table updated', () => { setEditTable(null); load(); })}>Save Changes</button>
+        </Modal>
+      )}
+    </div>
+  );
+}
+
+const ROLE_PRESETS = {
+  CASHIER: { floor_view: true, take_orders: true, billing_payments: true, manage_tables_qr: true, manage_menu: false, manage_staff: false, view_reports: true, void_reopen_transfer: false, kitchen_access: false, settings_access: false },
+  MANAGER: { floor_view: true, take_orders: true, billing_payments: true, manage_tables_qr: true, manage_menu: true, manage_staff: true, view_reports: true, void_reopen_transfer: true, kitchen_access: true, settings_access: false },
+  WAITER: { floor_view: true, take_orders: true, billing_payments: false, manage_tables_qr: false, manage_menu: false, manage_staff: false, view_reports: false, void_reopen_transfer: false, kitchen_access: true, settings_access: false },
+  KITCHEN: { floor_view: false, take_orders: false, billing_payments: false, manage_tables_qr: false, manage_menu: false, manage_staff: false, view_reports: false, void_reopen_transfer: false, kitchen_access: true, settings_access: false },
+};
+
+export function StaffAdmin({ hotelOverride }) {
+  const [users, load] = useApi('/api/owner/users');
+  const [permSchema] = useApi('/api/owner/permissions-schema');
+  const authHotel = useAuth(s => s.hotel);
+  const hotel = hotelOverride || authHotel;
+  const sub = useAuth(s => s.subscription);
+  const [f, setF] = useState({ name: '', email: '', password: '', pin: '', role: 'MANAGER', permissions: { ...ROLE_PRESETS.MANAGER } });
+  const [editPerms, setEditPerms] = useState(null);
+  const activeStaff = (users || []).filter(u => u.is_active && u.role !== 'OWNER').length;
+
+  const setRole = role => setF(prev => ({ ...prev, role, permissions: { ...(ROLE_PRESETS[role] || {}) } }));
+
+  return (
+    <div className="grid lg:grid-cols-2 gap-4">
+      <div className="card">
+        <h3 className="font-heading font-semibold mb-1">Add Staff &amp; Assign Role Permissions</h3>
+        <p className="text-xs text-slate-500 mb-3">
+          {sub?.limits?.maxStaff ? `Active staff: ${activeStaff} / ${sub.limits.maxStaff} (${sub.plan} plan). ` : ''}
+          Staff with a PIN can sign in fast using Restaurant ID: <b>{hotel?.slug}</b>
+        </p>
+        <Field label="Name"><input className="input" value={f.name} onChange={e => setF({ ...f, name: e.target.value })} /></Field>
+        <Field label="Email"><input className="input" type="email" value={f.email} onChange={e => setF({ ...f, email: e.target.value })} /></Field>
+        <div className="grid grid-cols-2 gap-2">
+          <Field label="Password (8+ chars)"><input className="input" type="password" value={f.password} onChange={e => setF({ ...f, password: e.target.value })} /></Field>
+          <Field label="PIN (4-6 digits, optional)"><input className="input" inputMode="numeric" maxLength={6} value={f.pin} onChange={e => setF({ ...f, pin: e.target.value })} /></Field>
+        </div>
+        <Field label="Role">
+          <select className="input" value={f.role} onChange={e => setRole(e.target.value)}>
+            <option value="MANAGER">MANAGER (Captain / Floor &amp; Staff Manager)</option>
+            <option value="CASHIER">CASHIER (Counter Boss / Billing, Tables, Reports)</option>
+            <option value="WAITER">WAITER (Orders &amp; Waiter Calls)</option>
+            <option value="KITCHEN">KITCHEN / BAR (KOT Screen)</option>
+          </select>
+        </Field>
+        {permSchema && (
+          <div className="rounded-xl bg-slate-50 p-3 mb-3">
+            <div className="text-xs font-semibold text-slate-600 mb-2">Role Permissions (Customize for this user)</div>
+            <div className="grid sm:grid-cols-2 gap-1.5 text-xs">
+              {permSchema.map(p => (
+                <label key={p.key} className="flex items-center gap-1.5 cursor-pointer">
+                  <input type="checkbox" checked={!!f.permissions?.[p.key]} onChange={e => setF({ ...f, permissions: { ...f.permissions, [p.key]: e.target.checked } })} />
+                  <span>{p.label}</span>
+                </label>
+              ))}
+            </div>
+          </div>
+        )}
+        <button className="btn btn-primary w-full" onClick={wrap(() => api('/api/owner/users', { method: 'POST', body: { ...f, pin: f.pin || undefined } }), 'Staff added', () => { setF({ name: '', email: '', password: '', pin: '', role: 'MANAGER', permissions: { ...ROLE_PRESETS.MANAGER } }); load(); })}>Add Staff Member</button>
+      </div>
+
+      <div className="card overflow-x-auto">
+        <h3 className="font-heading font-semibold mb-2">Team &amp; Permissions</h3>
+        <table className="w-full zebra">
+          <thead><tr><th className="th">Name</th><th className="th">Role</th><th className="th">PIN</th><th /></tr></thead>
+          <tbody>
+            {users?.map(u => (
+              <tr key={u.id}>
+                <td className="td">{u.name}<div className="text-xs text-slate-400">{u.email}</div></td>
+                <td className="td"><span className="px-2 py-0.5 rounded bg-slate-100 text-xs font-medium">{u.role}</span></td>
+                <td className="td">{u.has_pin ? '••••' : '—'}</td>
+                <td className="td whitespace-nowrap space-x-1">
+                  {u.role !== 'OWNER' && <>
+                    <button className="btn btn-primary !py-1 !min-h-[34px] text-xs" onClick={() => setEditPerms({ id: u.id, name: u.name, role: u.role, permissions: { ...(u.permissions || ROLE_PRESETS[u.role] || {}) } })}>Permissions</button>
+                    <button className="btn btn-ghost !py-1 !min-h-[34px] text-xs" onClick={() => { const pin = prompt('New PIN (4-6 digits)'); pin && wrap(() => api(`/api/owner/users/${u.id}`, { method: 'PATCH', body: { pin } }), 'PIN updated', load)(); }}>PIN</button>
+                    <button className="btn btn-ghost !py-1 !min-h-[34px] text-xs" onClick={() => { const password = prompt('New password (min 8 chars)'); password && wrap(() => api(`/api/owner/users/${u.id}`, { method: 'PATCH', body: { password } }), 'Password updated', load)(); }}>Pass</button>
+                    <button className="btn btn-ghost !py-1 !min-h-[34px] text-xs" onClick={wrap(() => api(`/api/owner/users/${u.id}`, { method: 'PATCH', body: { is_active: !u.is_active } }), 'Updated', load)}>{u.is_active ? 'Disable' : 'Enable'}</button>
+                  </>}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      {editPerms && (
+        <Modal title={`Permissions · ${editPerms.name} (${editPerms.role})`} onClose={() => setEditPerms(null)}>
+          <Field label="Role">
+            <select className="input" value={editPerms.role} onChange={e => setEditPerms({ ...editPerms, role: e.target.value, permissions: { ...(ROLE_PRESETS[e.target.value] || {}) } })}>
+              {['MANAGER', 'CASHIER', 'WAITER', 'KITCHEN'].map(r => <option key={r}>{r}</option>)}
+            </select>
+          </Field>
+          <div className="space-y-2 mb-4">
+            {(permSchema || []).map(p => (
+              <label key={p.key} className="flex items-center gap-2 text-sm py-1 border-b border-slate-100 cursor-pointer">
+                <input type="checkbox" checked={!!editPerms.permissions?.[p.key]} onChange={e => setEditPerms({ ...editPerms, permissions: { ...editPerms.permissions, [p.key]: e.target.checked } })} />
+                <span>{p.label}</span>
+              </label>
+            ))}
+          </div>
+          <button className="btn btn-primary w-full" onClick={wrap(() => api(`/api/owner/users/${editPerms.id}`, { method: 'PATCH', body: { role: editPerms.role, permissions: editPerms.permissions } }), 'Permissions updated', () => { setEditPerms(null); load(); })}>Save Permissions</button>
+        </Modal>
+      )}
+    </div>
+  );
+}
+
+export function SettingsAdmin() {
+  const [s, load] = useApi('/api/owner/settings');
+  const role = useAuth(x => x.user.role);
+  const setSession = useAuth(x => x.setSession);
+  const [g, setG] = useState({ provider: 'RAZORPAY', key_id: '', key_secret: '', webhook_secret: '' });
+  const [f, setF] = useState(null);
+  useEffect(() => {
+    if (s) {
+      setF({ ...s, is_open: !!s.is_open, has_bar: !!s.has_bar });
+      setG(prev => ({ ...prev, provider: s.gateway_provider || 'NONE', key_id: s.gateway_key_id || '' }));
+    }
+  }, [s]);
+  if (!f) return null;
+  const set = k => e => setF({ ...f, [k]: e.target.type === 'number' ? +e.target.value : e.target.type === 'checkbox' ? e.target.checked : e.target.value });
+  const dis = !['OWNER', 'SUPER_ADMIN'].includes(role);
+  const api0 = BASE || location.origin.replace(/:\d+$/, ':4000');
+
+  return (
+    <div className="grid lg:grid-cols-2 gap-4">
+      <div className="card">
+        <h3 className="font-heading font-semibold mb-2">Restaurant &amp; bill settings</h3>
+        {dis && <p className="text-xs text-slate-500 mb-2">Only the owner can change these.</p>}
+        <Field label="Name"><input className="input" disabled={dis} value={f.name} onChange={set('name')} /></Field>
+        <div className="grid grid-cols-2 gap-2">
+          <Field label="GSTIN"><input className="input" disabled={dis} value={f.gstin || ''} onChange={set('gstin')} /></Field>
+          <Field label="Phone"><input className="input" disabled={dis} value={f.phone || ''} onChange={set('phone')} /></Field>
+        </div>
+        <Field label="Address"><input className="input" disabled={dis} value={f.address || ''} onChange={set('address')} /></Field>
+        <div className="grid grid-cols-3 gap-2">
+          <Field label="GST %"><input className="input" type="number" disabled={dis} value={f.tax_percent} onChange={set('tax_percent')} /></Field>
+          <Field label="Service %"><input className="input" type="number" disabled={dis} value={f.service_charge_percent} onChange={set('service_charge_percent')} /></Field>
+          <Field label="Staff discount limit %"><input className="input" type="number" disabled={dis} value={f.discount_limit_percent} onChange={set('discount_limit_percent')} /></Field>
+        </div>
+        <div className="grid grid-cols-3 gap-2">
+          <Field label="Pending alert (min)"><input className="input" type="number" disabled={dis} value={f.pending_alert_minutes} onChange={set('pending_alert_minutes')} /></Field>
+          <Field label="Bill prefix"><input className="input" disabled={dis} value={f.bill_prefix} onChange={set('bill_prefix')} /></Field>
+          <Field label="Brand color"><input className="input !p-1" type="color" disabled={dis} value={f.brand_color} onChange={set('brand_color')} /></Field>
+        </div>
+        <ImagePicker label="Hotel Logo (Optional)" value={f.logo_url || ''} onChange={url => setF({ ...f, logo_url: url })} disabled={dis} />
+        <label className="flex items-center gap-2 text-sm mb-2"><input type="checkbox" disabled={dis} checked={f.is_open} onChange={set('is_open')} /> Open for new orders</label>
+        <label className="flex items-center gap-2 text-sm mb-3"><input type="checkbox" disabled={dis} checked={f.has_bar} onChange={set('has_bar')} /> Has Bar / Drinks station (enables Bar KOT routing)</label>
+        <button
+          className="btn btn-primary w-full"
+          disabled={dis}
+          onClick={wrap(async () => {
+            await api('/api/owner/settings', { method: 'PUT', body: { name: f.name, gstin: f.gstin || null, address: f.address || null, phone: f.phone || null, tax_percent: f.tax_percent, service_charge_percent: f.service_charge_percent, discount_limit_percent: f.discount_limit_percent, pending_alert_minutes: f.pending_alert_minutes, brand_color: f.brand_color, logo_url: f.logo_url || '', bill_prefix: f.bill_prefix, is_open: f.is_open, has_bar: f.has_bar } });
+            if (role !== 'SUPER_ADMIN') {
+              const me = await api('/api/auth/me');
+              setSession(me);
+            }
+          }, 'Saved', load)}
+        >
+          Save settings
+        </button>
+      </div>
+
+      <div className="space-y-4">
+        <div className="card">
+          <h3 className="font-heading font-semibold mb-2">Online payments (your own gateway account)</h3>
+          <p className="text-sm text-slate-500 mb-2">Status: <b>{s.gateway_provider || 'not configured'}</b>{s.has_secret ? ' · keys saved (encrypted)' : ''}. Plan: {s.access?.plan} ({s.access?.limits?.onlinePayments ? 'online payments included' : 'online payments NOT included'}).</p>
+          <Field label="Provider">
+            <select className="input" disabled={dis} value={g.provider} onChange={e => setG({ ...g, provider: e.target.value })}>
+              <option value="RAZORPAY">Razorpay</option>
+              <option value="MOCK">Mock (demo/testing only)</option>
+              <option value="NONE">Disable online payments</option>
+            </select>
+          </Field>
+          {g.provider === 'RAZORPAY' && <>
+            <Field label="Key ID"><input className="input" disabled={dis} value={g.key_id} onChange={e => setG({ ...g, key_id: e.target.value })} /></Field>
+            <Field label="Key secret (stored encrypted, never shown again)"><input className="input" type="password" disabled={dis} value={g.key_secret} onChange={e => setG({ ...g, key_secret: e.target.value })} /></Field>
+            <Field label="Webhook secret (same value you set in Razorpay dashboard)"><input className="input" type="password" disabled={dis} value={g.webhook_secret} onChange={e => setG({ ...g, webhook_secret: e.target.value })} /></Field>
+          </>}
+          <button className="btn btn-primary w-full" disabled={dis} onClick={wrap(() => api('/api/owner/gateway', { method: 'PUT', body: { provider: g.provider, key_id: g.key_id || undefined, key_secret: g.key_secret || undefined, webhook_secret: g.webhook_secret || undefined } }), 'Gateway saved', () => { setG({ ...g, key_secret: '', webhook_secret: '' }); load(); })}>Save gateway</button>
+          <div className="mt-3 text-xs bg-slate-50 rounded-xl p-3 break-all"><b>Razorpay webhook URL:</b><br />{api0}/api/webhooks/razorpay/{s.webhook_key}<br />Events: <i>payment.captured</i>, <i>payment_link.paid</i></div>
+        </div>
+        <div className="card text-sm">
+          <h3 className="font-heading font-semibold mb-1">Subscription</h3>
+          Plan <b>{s.access?.plan}</b> · status <b>{s.access?.status}</b> · {s.access?.daysLeft} day(s) left<br />
+          Limits: {s.access?.limits?.maxTables} tables, {s.access?.limits?.maxStaff} staff
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const REPORTS = [['summary', 'Sales Summary'], ['payment-modes', 'Payment Modes (Cash/Online)'], ['items', 'Top Selling Items'], ['items?order=asc', 'Bottom Items'], ['categories', 'Category Sales'], ['peak-hours', 'Peak Hours'], ['tables', 'Table Revenue & Turnover'], ['staff', 'Staff Orders & Collections'], ['discounts-cancellations', 'Discounts & Cancellations'], ['feedback', 'Guest Feedback']];
+export function Reports() {
+  const today = new Date().toISOString().slice(0, 10);
+  const [from, setFrom] = useState(new Date(Date.now() - 29 * 864e5).toISOString().slice(0, 10));
+  const [to, setTo] = useState(today);
+  const [preset, setPreset] = useState('30d');
+  const [rep, setRep] = useState('summary');
+  const [group, setGroup] = useState('day');
+  const [data, setData] = useState(null);
+  const [cl, setCl] = useState(null);
+  const [counted, setCounted] = useState('');
+
+  const applyPreset = p => {
+    setPreset(p);
+    const d = new Date();
+    const iso = x => x.toISOString().slice(0, 10);
+    if (p === 'today') { setFrom(iso(d)); setTo(iso(d)); setGroup('day'); }
+    else if (p === 'yesterday') { const y = new Date(d - 864e5); setFrom(iso(y)); setTo(iso(y)); setGroup('day'); }
+    else if (p === 'week') { const w = new Date(d - 6 * 864e5); setFrom(iso(w)); setTo(iso(d)); setGroup('week'); }
+    else if (p === 'month') { const m = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1)); setFrom(iso(m)); setTo(iso(d)); setGroup('month'); }
+    else { setFrom(iso(new Date(d - 29 * 864e5))); setTo(iso(d)); setGroup('day'); }
+  };
+
+  const qs = (extra = '') => `${rep.includes('?') ? rep + '&' : rep + '?'}from=${from}&to=${to}&group=${group}${extra}`;
+  const load = useCallback(() => api('/api/reports/' + qs()).then(setData).catch(e => toast(errMsg(e), 'error')), [rep, from, to, group]);
+  useEffect(() => { load(); }, [load]);
+  const loadCl = () => api(`/api/reports/closing?date=${to}`).then(setCl).catch(() => {});
+  useEffect(() => { loadCl(); }, [to]);
+  const cols = data?.rows?.[0] ? Object.keys(data.rows[0]) : [];
+
+  return (
+    <div className="space-y-4">
+      <div className="card space-y-3">
+        <div className="flex flex-wrap gap-1.5">
+          {[['today', 'Today'], ['yesterday', 'Yesterday'], ['week', 'This Week'], ['month', 'This Month'], ['30d', 'Last 30 Days']].map(([k, l]) => (
+            <button key={k} type="button" onClick={() => applyPreset(k)} className={`btn !py-1.5 !min-h-[36px] text-xs ${preset === k ? 'btn-primary' : 'btn-ghost'}`}>{l}</button>
+          ))}
+        </div>
+
+        <div className="flex flex-wrap gap-2 items-end">
+          <Field label="Report Type"><select className="input" value={rep} onChange={e => setRep(e.target.value)}>{REPORTS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Field>
+          {rep === 'summary' && <Field label="Group By"><select className="input" value={group} onChange={e => setGroup(e.target.value)}><option value="day">Day</option><option value="week">Week</option><option value="month">Month</option></select></Field>}
+          <Field label="From"><input className="input" type="date" value={from} onChange={e => { setPreset('custom'); setFrom(e.target.value); }} /></Field>
+          <Field label="To"><input className="input" type="date" value={to} onChange={e => { setPreset('custom'); setTo(e.target.value); }} /></Field>
+          <div className="flex flex-wrap gap-2 mb-3">
+            <button className="btn btn-ghost" onClick={() => openFile('/api/reports/' + qs('&format=xlsx'), { download: `${rep.split('?')[0]}.xlsx` })}>📊 Excel (.xlsx)</button>
+            <button className="btn btn-ghost" onClick={() => openFile('/api/reports/' + qs('&format=csv'), { download: `${rep.split('?')[0]}.csv` })}>📄 CSV</button>
+            <button className="btn btn-ghost" onClick={() => openFile('/api/reports/' + qs('&format=pdf'))}>🖨 PDF</button>
+          </div>
+        </div>
+      </div>
+
+      {data?.totals && (
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+          <div className="card"><div className="text-xs text-slate-500">Total Revenue</div><div className="font-heading text-2xl font-bold text-ink">{money(data.totals.revenue)}</div></div>
+          <div className="card"><div className="text-xs text-slate-500">Paid Bills</div><div className="font-heading text-2xl font-bold text-ink">{data.totals.bills}</div></div>
+          <div className="card"><div className="text-xs text-slate-500">Average Bill</div><div className="font-heading text-2xl font-bold text-ink">{money(data.totals.bills ? data.totals.revenue / data.totals.bills : 0)}</div></div>
+        </div>
+      )}
+
+      <div className="card overflow-x-auto">
+        <table className="w-full zebra">
+          <thead><tr>{cols.map(c => <th key={c} className="th">{c.replace(/_/g, ' ')}</th>)}</tr></thead>
+          <tbody>
+            {data?.rows?.map((r, i) => <tr key={i}>{cols.map(c => <td key={c} className="td">{String(r[c] ?? '')}</td>)}</tr>)}
+            {data && !data.rows.length && <tr><td className="td text-slate-400">No data in this range</td></tr>}
+          </tbody>
+        </table>
+      </div>
+
+      {cl && (
+        <div className="card max-w-xl">
+          <h3 className="font-heading font-semibold mb-2">Daily closing · {cl.date}</h3>
+          <div className="grid grid-cols-2 gap-1 text-sm mb-3">
+            <span>System cash</span><b>{money(cl.systemCash)}</b>
+            <span>Online</span><b>{money(cl.online)}</b>
+            <span>Card</span><b>{money(cl.card)}</b>
+            <span>Bills / discounts</span><b>{cl.bills} / {money(cl.discounts)}</b>
+            <span>Cancelled items</span><b>{cl.cancellations}</b>
+            {cl.closing && <><span>Last counted</span><b>{money(cl.closing.counted_cash)} (diff {money(cl.closing.difference)})</b></>}
+          </div>
+          <div className="flex gap-2">
+            <input className="input" type="number" placeholder="Counted cash in drawer" value={counted} onChange={e => setCounted(e.target.value)} />
+            <button className="btn btn-primary" disabled={counted === ''} onClick={wrap(async () => { const r = await api('/api/reports/closing', { method: 'POST', body: { date: to, counted_cash: +counted } }); toast(`Difference: ${money(r.difference)}`); }, null, loadCl)}>Close day</button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
