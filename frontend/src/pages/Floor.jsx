@@ -70,45 +70,67 @@ export function Manager() {
   return (
     <div>
       {offline && <Offline />}
-      <div className="p-3 md:p-5 space-y-4">
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <div className="p-3 md:p-5 space-y-3 md:space-y-4">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3">
           {[
             ['Today sales', money(C.todaySales)],
             ['Cash / Online', `${money(C.cash)} / ${money(C.online + C.card)}`],
             ['Open tables', `${C.openTables ?? 0}/${C.totalTables ?? 0}`],
             ['Pending amount', money(C.pendingAmount), C.pendingBills > 0],
           ].map(([l, v, warn]) => (
-            <div key={l} className={`card ${warn ? 'ring-2 ring-pend' : ''}`}>
-              <div className="text-xs text-slate-500">{l}</div>
-              <div className="font-heading text-xl font-semibold">{v}</div>
+            <div key={l} className={`card !p-2.5 sm:!p-4 ${warn ? 'ring-2 ring-pend' : ''}`}>
+              <div className="text-[11px] sm:text-xs text-slate-500">{l}</div>
+              <div className="font-heading text-base sm:text-xl font-bold text-ink truncate">{v}</div>
             </div>
           ))}
         </div>
 
-        <div className="flex flex-wrap gap-2 items-center justify-between">
-          <div className="flex gap-2 flex-wrap">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div className="flex gap-1.5 overflow-x-auto pb-0.5">
             {tabs.map(([k, l]) => (
-              <button key={k} className={`btn ${view === k ? 'btn-primary' : 'btn-ghost'}`} onClick={() => setView(k)}>{l}</button>
+              <button key={k} className={`btn !min-h-[36px] !py-1.5 !px-3 text-xs whitespace-nowrap ${view === k ? 'btn-primary' : 'btn-ghost'}`} onClick={() => setView(k)}>{l}</button>
             ))}
           </div>
           {(perms.manage_tables_qr || perms.view_reports || perms.settings_access || user?.role === 'SUPER_ADMIN') && (
-            <div className="flex flex-wrap gap-2">
+            <div className="flex gap-1.5 overflow-x-auto pb-0.5">
               {(perms.manage_tables_qr || user?.role === 'SUPER_ADMIN') && (
-                <Link to={user?.role === 'SUPER_ADMIN' ? '/super/hotel/tables' : '/tables'} className="btn btn-ghost text-xs">🏢 + Add Floor / Tables</Link>
+                <Link to={user?.role === 'SUPER_ADMIN' ? '/super/hotel/tables' : '/tables'} className="btn btn-ghost !min-h-[34px] !py-1 !px-2.5 text-xs whitespace-nowrap">🏢 + Floor / QR</Link>
               )}
               {(perms.settings_access || perms.billing_payments || user?.role === 'SUPER_ADMIN') && (
-                <Link to={user?.role === 'SUPER_ADMIN' ? '/super/hotel/bank' : '/bank'} className="btn btn-ghost text-xs">🏦 Bank &amp; UPI</Link>
+                <Link to={user?.role === 'SUPER_ADMIN' ? '/super/hotel/bank' : '/bank'} className="btn btn-ghost !min-h-[34px] !py-1 !px-2.5 text-xs whitespace-nowrap">🏦 Bank &amp; UPI</Link>
               )}
               {(perms.view_reports || user?.role === 'SUPER_ADMIN') && (
-                <Link to={user?.role === 'SUPER_ADMIN' ? '/super/hotel/reports' : '/reports'} className="btn btn-ghost text-xs">📊 Reports</Link>
+                <Link to={user?.role === 'SUPER_ADMIN' ? '/super/hotel/reports' : '/reports'} className="btn btn-ghost !min-h-[34px] !py-1 !px-2.5 text-xs whitespace-nowrap">📊 Reports</Link>
               )}
             </div>
           )}
         </div>
 
         {view === 'floor' && <>
+          {/* Mobile compact dropdown filters so tables are visible immediately */}
+          <div className="sm:hidden grid grid-cols-2 gap-2">
+            <select
+              className="input !min-h-[38px] !py-1.5 text-xs font-semibold"
+              value={floor}
+              onChange={e => { setFloor(e.target.value); setArea('ALL'); }}
+            >
+              {floors.map(fl => (
+                <option key={fl} value={fl}>{fl === 'ALL' ? `🏢 All Floors (${tables.length})` : `🏢 ${fl}`}</option>
+              ))}
+            </select>
+            <select
+              className="input !min-h-[38px] !py-1.5 text-xs font-semibold"
+              value={area}
+              onChange={e => setArea(e.target.value)}
+            >
+              {areas.map(a => (
+                <option key={a} value={a}>{a === 'ALL' ? `📍 All Areas (${floorFiltered.length})` : `📍 ${a}`}</option>
+              ))}
+            </select>
+          </div>
+
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="space-y-1.5">
+            <div className="hidden sm:block space-y-1.5">
               {tables.length > 0 && (
                 <div className="flex gap-1.5 overflow-x-auto pb-0.5">
                   {floors.map(fl => (
@@ -126,14 +148,14 @@ export function Manager() {
                 ))}
               </div>
             </div>
-            <div className="flex gap-3 text-xs flex-wrap">
+            <div className="flex gap-2 sm:gap-3 text-[11px] sm:text-xs flex-wrap">
               {[
                 ['AVAILABLE', 'Free', 'bg-emerald-500'],
-                ['OCCUPIED', 'Occupied', 'bg-orange-500'],
-                ['BILL_PENDING', 'Bill Pending', 'bg-red-500'],
-                ['DISABLED', 'Disabled', 'bg-slate-400'],
+                ['OCCUPIED', 'Busy', 'bg-orange-400'],
+                ['BILL_PENDING', 'Bill', 'bg-red-500'],
+                ['DISABLED', 'Off', 'bg-slate-400'],
               ].map(([k, l, dot]) => (
-                <span key={k} className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white border border-slate-200 text-slate-600 font-medium">
+                <span key={k} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white border border-slate-200 text-slate-600 font-medium">
                   <i className={`w-2 h-2 rounded-full ${dot}`} />{l}
                 </span>
               ))}

@@ -3,11 +3,11 @@ export default {
   theme: {
     extend: {
       colors: {
-        brand: 'var(--brand, #F97316)',
+        brand: 'var(--brand, #FB923C)',
         ink: '#111827',
         soft: '#F7F8FA',
         free: '#16A34A',
-        occ: '#F97316',
+        occ: '#FB923C',
         pend: '#EF4444',
         paid: '#94A3B8',
       },

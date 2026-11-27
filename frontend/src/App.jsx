@@ -54,6 +54,9 @@ function StaffLayout() {
   const loc = useLocation();
   const [calls, setCalls] = useState([]);
   const [superHotels, setSuperHotels] = useState([]);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+
+  useEffect(() => { setMobileNavOpen(false); }, [loc.pathname]);
 
   useEffect(() => {
     if (user && accessToken) api('/api/auth/me').then(p => setSession({ ...p })).catch(() => {});
@@ -98,11 +101,99 @@ function StaffLayout() {
   if (!user || !accessToken) return <Navigate to="/login" replace />;
   const links = navLinksFor(user);
   const isSuper = user.role === 'SUPER_ADMIN';
+  const brandHex = (!hotel?.brand_color || hotel.brand_color.toUpperCase() === '#EA580C') ? '#F97316' : hotel.brand_color;
+  const mobileQuickLinks = isSuper
+    ? [['/super', 'Overview', '📊'], ['/super/hotels', 'Hotels', '🏨'], ['/super/plans', 'Plans', '💎']]
+    : links.slice(0, 3).map(([to, label]) => {
+        const [icon, ...rest] = label.split(' ');
+        const short = rest[0] === 'Floor' ? 'Floor' : rest[0] === 'Billing' ? 'Billing' : rest[0] === 'Kitchen' ? 'Kitchen' : rest[0] === 'Tables' ? 'Tables' : rest.join(' ');
+        return [to, short, icon];
+      });
+
+  const renderSidebarLinks = (onPick) => (
+    <>
+      {!isSuper ? (
+        links.map(([to, label]) => (
+          <NavLink
+            key={to}
+            to={to}
+            onClick={onPick}
+            className={({ isActive }) => `px-3 py-2.5 rounded-xl text-sm whitespace-nowrap transition ${isActive ? 'bg-orange-50 text-brand font-semibold border border-orange-200/80' : 'text-slate-600 font-medium hover:bg-slate-50 hover:text-ink border border-transparent'}`}
+          >
+            {label}
+          </NavLink>
+        ))
+      ) : (
+        <>
+          <div className="px-2.5 pt-1 pb-1 text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Platform</div>
+          {SUPER_LINKS.map(([to, label]) => (
+            <NavLink
+              key={to}
+              to={to}
+              end={to === '/super'}
+              onClick={onPick}
+              className={({ isActive }) => `px-3 py-2 rounded-xl text-sm whitespace-nowrap transition ${isActive ? 'bg-orange-50 text-brand font-semibold border border-orange-200/80' : 'text-slate-600 font-medium hover:bg-slate-50 hover:text-ink border border-transparent'}`}
+            >
+              {label}
+            </NavLink>
+          ))}
+
+          <div className="px-2.5 pt-3 pb-1 text-[10px] uppercase tracking-wider text-slate-400 font-semibold border-t border-slate-100 mt-2">Manage Hotel</div>
+          <div className="px-1 mb-1">
+            <select
+              className="w-full rounded-xl bg-slate-50 border border-slate-200 text-xs text-ink font-medium px-2.5 py-2 focus:outline-none focus:border-brand"
+              value={superHotelId || ''}
+              onChange={e => {
+                const id = e.target.value ? +e.target.value : null;
+                setSuperHotelId(id);
+                nav(id ? '/super/hotel/floor' : '/super/hotels');
+                onPick?.();
+              }}
+            >
+              <option value="">-- Choose a hotel --</option>
+              {superHotels.map(h => <option key={h.id} value={h.id}>{h.name}</option>)}
+            </select>
+          </div>
+          {superHotelId && SUPER_HOTEL_LINKS.map(([to, label]) => (
+            <NavLink
+              key={to}
+              to={to}
+              onClick={onPick}
+              className={({ isActive }) => `px-3 py-2 rounded-xl text-sm whitespace-nowrap transition ${isActive ? 'bg-orange-50 text-brand font-semibold border border-orange-200/80' : 'text-slate-600 font-medium hover:bg-slate-50 hover:text-ink border border-transparent'}`}
+            >
+              {label}
+            </NavLink>
+          ))}
+        </>
+      )}
+    </>
+  );
 
   return (
-    <div className="min-h-screen flex flex-col md:flex-row bg-soft text-ink" style={{ '--brand': hotel?.brand_color || '#F97316' }}>
-      <aside className="md:w-64 md:sticky md:top-0 md:h-screen md:overflow-y-auto shrink-0 bg-white border-b md:border-b-0 md:border-r border-slate-200 flex md:flex-col items-center md:items-stretch gap-1 p-2.5 md:p-3.5 overflow-x-auto print:hidden z-30">
-        <div className="hidden md:flex items-center gap-2.5 px-2.5 py-2.5 rounded-2xl bg-slate-50 border border-slate-200/70 mb-2">
+    <div className="min-h-screen flex flex-col md:flex-row bg-soft text-ink" style={{ '--brand': brandHex }}>
+      {/* Mobile Top Header Bar */}
+      <header className="md:hidden sticky top-0 z-30 bg-white border-b border-slate-200 px-3.5 py-2.5 flex items-center justify-between gap-2 print:hidden">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="w-9 h-9 rounded-xl bg-orange-50 border border-orange-200 text-brand grid place-items-center font-heading font-bold text-sm shrink-0">
+            {isSuper ? 'SA' : (hotel?.name?.[0] || 'H')}
+          </div>
+          <div className="min-w-0">
+            <div className="font-heading font-semibold text-sm leading-tight truncate text-ink">{isSuper ? 'SaaS Super Admin' : (hotel?.name || 'Hotel QR')}</div>
+            <div className="text-[11px] text-slate-500 truncate">{user.name} · {user.role}</div>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => setMobileNavOpen(true)}
+          className="px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-ink hover:bg-slate-50 shrink-0"
+        >
+          ☰ Menu
+        </button>
+      </header>
+
+      {/* Desktop Sticky Sidebar */}
+      <aside className="hidden md:flex md:w-64 md:sticky md:top-0 md:h-screen md:overflow-y-auto shrink-0 bg-white border-r border-slate-200 flex-col gap-1 p-3.5 print:hidden z-30">
+        <div className="flex items-center gap-2.5 px-2.5 py-2.5 rounded-2xl bg-slate-50 border border-slate-200/70 mb-2">
           <div className="w-9 h-9 rounded-xl bg-brand text-white grid place-items-center font-heading font-bold text-sm shrink-0 shadow-sm">
             {isSuper ? 'SA' : (hotel?.name?.[0] || 'H')}
           </div>
@@ -112,63 +203,36 @@ function StaffLayout() {
           </div>
         </div>
 
-        {!isSuper ? (
-          links.map(([to, label]) => (
-            <NavLink
-              key={to}
-              to={to}
-              className={({ isActive }) => `px-3 py-2.5 rounded-xl text-sm whitespace-nowrap transition ${isActive ? 'bg-orange-50 text-brand font-semibold border border-orange-200/80' : 'text-slate-600 font-medium hover:bg-slate-50 hover:text-ink border border-transparent'}`}
-            >
-              {label}
-            </NavLink>
-          ))
-        ) : (
-          <>
-            <div className="hidden md:block px-2.5 pt-1 pb-1 text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Platform</div>
-            {SUPER_LINKS.map(([to, label]) => (
-              <NavLink
-                key={to}
-                to={to}
-                end={to === '/super'}
-                className={({ isActive }) => `px-3 py-2 rounded-xl text-sm whitespace-nowrap transition ${isActive ? 'bg-orange-50 text-brand font-semibold border border-orange-200/80' : 'text-slate-600 font-medium hover:bg-slate-50 hover:text-ink border border-transparent'}`}
-              >
-                {label}
-              </NavLink>
-            ))}
+        {renderSidebarLinks()}
 
-            <div className="hidden md:block px-2.5 pt-3 pb-1 text-[10px] uppercase tracking-wider text-slate-400 font-semibold border-t border-slate-100 mt-2">Manage Hotel</div>
-            <div className="hidden md:block px-1 mb-1">
-              <select
-                className="w-full rounded-xl bg-slate-50 border border-slate-200 text-xs text-ink font-medium px-2.5 py-2 focus:outline-none focus:border-brand"
-                value={superHotelId || ''}
-                onChange={e => {
-                  const id = e.target.value ? +e.target.value : null;
-                  setSuperHotelId(id);
-                  nav(id ? '/super/hotel/floor' : '/super/hotels');
-                }}
-              >
-                <option value="">-- Choose a hotel --</option>
-                {superHotels.map(h => <option key={h.id} value={h.id}>{h.name}</option>)}
-              </select>
-            </div>
-            {superHotelId && SUPER_HOTEL_LINKS.map(([to, label]) => (
-              <NavLink
-                key={to}
-                to={to}
-                className={({ isActive }) => `px-3 py-2 rounded-xl text-sm whitespace-nowrap transition ${isActive ? 'bg-orange-50 text-brand font-semibold border border-orange-200/80' : 'text-slate-600 font-medium hover:bg-slate-50 hover:text-ink border border-transparent'}`}
-              >
-                {label}
-              </NavLink>
-            ))}
-          </>
-        )}
-
-        <button className="md:mt-auto ml-auto md:ml-0 px-3 py-2 rounded-xl text-sm text-left font-medium text-slate-500 hover:bg-red-50 hover:text-red-600 transition" onClick={() => { logout(); nav('/login'); }}>
+        <button className="mt-auto px-3 py-2 rounded-xl text-sm text-left font-medium text-slate-500 hover:bg-red-50 hover:text-red-600 transition" onClick={() => { logout(); nav('/login'); }}>
           ↩ Logout
         </button>
       </aside>
 
-      <main className="flex-1 min-w-0">
+      {/* Mobile Slide-Over Menu Drawer */}
+      {mobileNavOpen && (
+        <div className="md:hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-[1px] flex justify-end print:hidden" onClick={() => setMobileNavOpen(false)}>
+          <div className="w-72 max-w-[85vw] bg-white h-full overflow-y-auto p-4 flex flex-col gap-1 shadow-float" onClick={e => e.stopPropagation()}>
+            <div className="flex items-center justify-between pb-3 mb-2 border-b border-slate-100">
+              <div>
+                <div className="font-heading font-bold text-sm text-ink">{isSuper ? 'Super Admin Menu' : hotel?.name}</div>
+                <div className="text-[11px] text-slate-500">{user.name} · {user.role}</div>
+              </div>
+              <button className="w-8 h-8 rounded-full bg-slate-100 text-slate-600 grid place-items-center text-lg" onClick={() => setMobileNavOpen(false)}>×</button>
+            </div>
+            {renderSidebarLinks(() => setMobileNavOpen(false))}
+            <button
+              className="mt-auto pt-3 border-t border-slate-100 px-3 py-2.5 rounded-xl text-sm text-left font-semibold text-red-600 hover:bg-red-50"
+              onClick={() => { setMobileNavOpen(false); logout(); nav('/login'); }}
+            >
+              ↩ Logout
+            </button>
+          </div>
+        </div>
+      )}
+
+      <main className="flex-1 min-w-0 pb-20 md:pb-6">
         {calls.length > 0 && (
           <div className="bg-amber-50/90 border-b border-amber-200 px-3 md:px-5 py-2 flex flex-wrap items-center gap-2 print:hidden">
             <span className="text-xs font-bold text-amber-900 uppercase tracking-wide">🔔 Live Alerts ({calls.length})</span>
@@ -194,6 +258,29 @@ function StaffLayout() {
           </div>
         ) : <Outlet />}
       </main>
+
+      {/* Mobile Fixed Bottom Quick Nav */}
+      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-30 bg-white border-t border-slate-200 grid grid-cols-4 px-1 py-1.5 print:hidden">
+        {mobileQuickLinks.map(([to, short, icon]) => (
+          <NavLink
+            key={to}
+            to={to}
+            end={to === '/super'}
+            className={({ isActive }) => `flex flex-col items-center justify-center gap-0.5 py-0.5 text-[11px] transition ${isActive ? 'text-brand font-semibold' : 'text-slate-500 font-medium'}`}
+          >
+            <span className="text-base leading-none">{icon}</span>
+            <span className="truncate max-w-full">{short}</span>
+          </NavLink>
+        ))}
+        <button
+          type="button"
+          onClick={() => setMobileNavOpen(true)}
+          className="flex flex-col items-center justify-center gap-0.5 py-0.5 text-[11px] text-slate-500 font-medium"
+        >
+          <span className="text-base leading-none">☰</span>
+          <span>More</span>
+        </button>
+      </nav>
     </div>
   );
 }

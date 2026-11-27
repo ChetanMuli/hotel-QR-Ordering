@@ -73,7 +73,8 @@ export default function Customer() {
     try {
       const d = await api(`/api/public/scan/${slug}/${token}`);
       setData(d);
-      document.documentElement.style.setProperty('--brand', d.hotel.brandColor || '#F97316');
+      const bc = (!d.hotel.brandColor || d.hotel.brandColor.toUpperCase() === '#EA580C') ? '#F97316' : d.hotel.brandColor;
+      document.documentElement.style.setProperty('--brand', bc);
       if (d.session) {
         lastSess.current = d.session;
         if (!initial.tab && !cart.length) setTab(prev => prev === 'home' ? 'menu' : prev);
@@ -399,19 +400,21 @@ export default function Customer() {
               )}
             </div>
             <div className="flex items-center gap-1.5 shrink-0">
-              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50 text-xs font-semibold text-ink">
-                🪑 {data.table.number}
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-orange-200/80 bg-orange-50/70 text-xs font-semibold text-ink">
+                🪑 {t.table} {data.table.number}
               </span>
-              <button
-                type="button"
-                onClick={() => sess ? setTab('bill') : setTab('orders')}
-                className="hidden xs:inline-flex sm:inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-700 hover:bg-slate-50"
-                title="Shared Table Bill"
-              >
-                👥 {sess ? money(sess.amountDue) : 'Group Order'}
-              </button>
+              {sess && sess.amountDue > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setTab('bill')}
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-emerald-200 bg-emerald-50 text-xs font-semibold text-emerald-700"
+                  title="Shared Table Bill"
+                >
+                  {money(sess.amountDue)}
+                </button>
+              )}
               {data.hotel.multiLanguage && (
-                <select className="text-xs border border-slate-200 rounded-lg px-2 py-1 bg-white text-ink" value={lang} onChange={e => { setLang(e.target.value); localStorage.setItem('lang', e.target.value); }}>
+                <select className="text-xs border border-slate-200 rounded-lg px-1.5 py-1 bg-white text-ink" value={lang} onChange={e => { setLang(e.target.value); localStorage.setItem('lang', e.target.value); }}>
                   <option value="en">EN</option>
                   <option value="mr">मर</option>
                   <option value="hi">हिं</option>
