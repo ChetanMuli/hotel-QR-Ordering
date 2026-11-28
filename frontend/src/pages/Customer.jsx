@@ -201,7 +201,17 @@ export default function Customer() {
   const handleCardPlus = item => {
     if (!data?.orderingEnabled || sess?.locked) return;
     const hasOpts = item.options?.length > 0;
-    if (hasOpts) { setPick(item); return; }
+    if (hasOpts) {
+      // If already in cart, repeat the most recently added variant/customization (Swiggy/Zomato repeat behaviour)
+      const idx = [...cart].reverse().findIndex(x => x.item.id === item.id);
+      if (idx >= 0) {
+        const realIdx = cart.length - 1 - idx;
+        setCart(c => c.map((x, i) => i === realIdx ? { ...x, qty: x.qty + 1 } : x));
+        return;
+      }
+      setPick(item);
+      return;
+    }
     addToCart(item, [], 1, '');
   };
 
@@ -322,69 +332,59 @@ export default function Customer() {
   }, [upiPayUri]);
 
   if (showSplash && !err) {
-    const stepText = splashPct < 45 ? 'Securing table session…' : splashPct < 90 ? 'Preparing live digital menu…' : 'Ready to serve!';
     return (
       <div
         onClick={() => setShowSplash(false)}
-        className="min-h-screen bg-gradient-to-br from-slate-950 via-slate-900 to-blue-950 text-white flex flex-col items-center justify-between p-6 text-center relative overflow-hidden cursor-pointer select-none"
+        className="min-h-screen bg-gradient-to-b from-white via-[#F7FAFF] to-[#EBF3FE] text-slate-900 flex flex-col items-center justify-between relative overflow-hidden cursor-pointer select-none"
       >
-        {/* Ambient radial background glows */}
-        <div className="pointer-events-none absolute -top-24 -left-24 w-72 h-72 rounded-full bg-blue-500/20 blur-3xl" />
-        <div className="pointer-events-none absolute -bottom-24 -right-24 w-72 h-72 rounded-full bg-orange-500/15 blur-3xl" />
+        {/* Top corporate KairoEdge navy-blue accent bar */}
+        <div className="w-full h-1.5 bg-gradient-to-r from-[#0F294A] via-[#1D4ED8] to-[#38BDF8]" />
 
-        <div className="relative z-10 pt-4 inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/10 border border-white/15 backdrop-blur-md text-[11px] font-semibold text-blue-200 tracking-wider">
-          <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
-          SMART DIGITAL DINE-IN
-        </div>
+        {/* Subtle geometric blue curves matching the KairoEdge brand ribbon */}
+        <svg className="pointer-events-none absolute top-0 right-0 w-72 h-72 text-[#1D4ED8]/[0.05]" viewBox="0 0 240 240" fill="none">
+          <circle cx="200" cy="40" r="95" stroke="currentColor" strokeWidth="26" />
+          <circle cx="200" cy="40" r="145" stroke="currentColor" strokeWidth="1.5" />
+        </svg>
+        <svg className="pointer-events-none absolute bottom-0 left-0 w-80 h-80 text-[#0284C7]/[0.05]" viewBox="0 0 260 260" fill="none">
+          <circle cx="40" cy="220" r="105" stroke="currentColor" strokeWidth="24" />
+          <circle cx="40" cy="220" r="155" stroke="currentColor" strokeWidth="1.5" />
+        </svg>
 
-        <div className="relative z-10 space-y-6 my-auto w-full max-w-xs">
-          <div className="relative w-36 h-36 mx-auto grid place-items-center">
-            <div className="absolute inset-0 rounded-full border-2 border-dashed border-sky-400/50 animate-[spin_7s_linear_infinite]" />
-            <div className="absolute inset-2 rounded-full bg-sky-400/20 blur-md animate-pulse" />
+        <div className="relative z-10 w-full max-w-xs my-auto px-4 text-center space-y-6">
+          <div className="mx-auto w-32 h-32 rounded-full bg-white p-1.5 shadow-[0_12px_36px_rgba(15,41,74,0.12)] ring-1 ring-blue-100">
             <img
               src="/kairoedge-logo.jpg"
               alt="KairoEdge Technologies Pvt Ltd"
-              className="relative w-28 h-28 rounded-full object-cover shadow-2xl ring-4 ring-white/90 bg-white"
+              className="w-full h-full rounded-full object-cover"
             />
           </div>
 
           <div className="space-y-1.5">
-            <div className="text-[11px] uppercase tracking-[0.26em] text-sky-300/80 font-semibold">Powered By</div>
-            <h1 className="font-heading text-2xl font-bold text-white leading-snug tracking-tight">
+            <div className="text-[11px] uppercase tracking-[0.24em] text-[#1D4ED8] font-semibold">Powered By</div>
+            <h1 className="font-heading text-xl font-bold text-[#0F294A] leading-snug tracking-tight">
               KairoEdge Technologies Pvt Ltd
             </h1>
             {data?.hotel?.name && (
-              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 border border-white/10 text-xs text-slate-200 mt-1">
-                <span>Welcome to</span>
-                <b className="text-orange-300">{data.hotel.name}</b>
-                {data?.table?.number ? <span>· Table {data.table.number}</span> : null}
-              </div>
+              <p className="text-xs text-slate-600 pt-1">
+                Loading menu for <b className="text-[#0F294A]">{data.hotel.name}</b>
+                {data?.table?.number ? <span className="text-slate-500"> · Table {data.table.number}</span> : null}
+              </p>
             )}
           </div>
 
-          <div className="space-y-2 pt-1">
-            <div className="w-full h-2 bg-white/15 rounded-full overflow-hidden relative">
+          {/* Clean, refined royal-blue progress track */}
+          <div className="mx-auto w-48 space-y-1.5">
+            <div className="w-full h-1.5 bg-blue-100 rounded-full overflow-hidden">
               <div
-                className="h-full bg-gradient-to-r from-sky-400 via-blue-400 to-orange-400 rounded-full transition-all duration-500 ease-out relative overflow-hidden"
+                className="h-full bg-gradient-to-r from-[#0F294A] via-[#1D4ED8] to-[#38BDF8] rounded-full transition-all duration-500 ease-out"
                 style={{ width: `${splashPct}%` }}
-              >
-                <div className="absolute inset-0 w-1/2 bg-white/45 blur-[2px] animate-splash-sweep" />
-              </div>
+              />
             </div>
-            <div className="flex items-center justify-between text-[11px] text-slate-300 font-medium">
-              <span>{stepText}</span>
-              <span className="tabular-nums font-semibold text-sky-300">{splashPct}%</span>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-3 gap-1.5 pt-2 text-[10px] text-slate-300/90">
-            <div className="rounded-lg bg-white/5 border border-white/10 py-1.5 px-1">Instant Menu</div>
-            <div className="rounded-lg bg-white/5 border border-white/10 py-1.5 px-1">Live Kitchen</div>
-            <div className="rounded-lg bg-white/5 border border-white/10 py-1.5 px-1">Direct UPI</div>
+            <div className="text-[11px] text-slate-400 font-medium">Opening digital dining experience…</div>
           </div>
         </div>
 
-        <button type="button" onClick={() => setShowSplash(false)} className="relative z-10 pb-4 text-xs text-slate-300/80 hover:text-white font-medium">
+        <button type="button" onClick={() => setShowSplash(false)} className="relative z-10 pb-7 text-xs text-slate-500 hover:text-[#1D4ED8] font-medium">
           Tap anywhere to continue →
         </button>
       </div>
@@ -415,12 +415,12 @@ export default function Customer() {
     return <Thanks t={t} data={data} thanks={thanks} gt={gt} onNew={() => { setThanks(null); setTab('menu'); lastSess.current = null; load(); }} />;
   }
 
-  const activeFilterCount = (vf !== 'all' ? 1 : 0) + (cat ? 1 : 0) + (spicyOnly ? 1 : 0) + (priceSort !== 'default' ? 1 : 0);
+  const activeFilterCount = (vf !== 'all' ? 1 : 0) + (spicyOnly ? 1 : 0) + (priceSort !== 'default' ? 1 : 0);
   const matchingCount = items.reduce((a, c) => a + c.items.length, 0);
   const featuredItems = (data?.menu || []).flatMap(c => c.items.filter(i => i.is_available).map(i => ({ ...i, catStation: c.station }))).sort((a, b) => (b.is_bestseller || 0) - (a.is_bestseller || 0)).slice(0, 4);
 
   return (
-    <div className={`min-h-screen bg-[#F4F6FA] max-w-xl md:max-w-3xl lg:max-w-5xl mx-auto flex flex-col relative ${cartCount > 0 && (tab === 'menu' || tab === 'home') ? 'pb-40 md:pb-32' : 'pb-24'}`}>
+    <div className={`min-h-screen bg-[#F4F6FA] max-w-xl md:max-w-3xl lg:max-w-5xl mx-auto flex flex-col relative ${cartCount > 0 && (tab === 'menu' || tab === 'home') ? 'pb-44 md:pb-32' : 'pb-24'}`}>
       {/* HOME WELCOME TAB */}
       {tab === 'home' ? (
         <div className="min-h-screen flex flex-col justify-between relative overflow-hidden bg-gradient-to-b from-orange-50/80 via-[#F4F6FA] to-[#EDF1F7] px-4 md:px-6 py-5 pb-28">
@@ -622,16 +622,29 @@ export default function Customer() {
                     <div>
                       <div className="text-[11px] font-semibold text-slate-400 uppercase tracking-wide mb-1.5">Dietary</div>
                       <div className="flex flex-wrap gap-1.5">
-                        {[['all', t.all, ''], ['veg', t.veg, '🟢 '], ['nonveg', t.nonveg, '🔴 ']].map(([k, lbl, ic]) => (
-                          <button
-                            key={k}
-                            type="button"
-                            onClick={() => { setVf(k === vf && k !== 'all' ? 'all' : k); setCat(null); }}
-                            className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition ${vf === k ? 'bg-brand text-white border-brand shadow-sm' : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'}`}
-                          >
-                            {ic}{lbl}
-                          </button>
-                        ))}
+                        <button
+                          type="button"
+                          onClick={() => { setVf('all'); }}
+                          className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition ${vf === 'all' ? 'bg-brand text-white border-brand shadow-sm' : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'}`}
+                        >
+                          {t.all}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => { setVf(vf === 'veg' ? 'all' : 'veg'); }}
+                          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition ${vf === 'veg' ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm' : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'}`}
+                        >
+                          <VegDot veg={true} />
+                          <span>{t.veg}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => { setVf(vf === 'nonveg' ? 'all' : 'nonveg'); }}
+                          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition ${vf === 'nonveg' ? 'bg-red-600 text-white border-red-600 shadow-sm' : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'}`}
+                        >
+                          <VegDot veg={false} />
+                          <span>{t.nonveg}</span>
+                        </button>
                       </div>
                     </div>
 
@@ -640,25 +653,25 @@ export default function Customer() {
                       <div className="flex flex-wrap gap-1.5">
                         <button
                           type="button"
-                          onClick={() => { setVf(vf === 'best' ? 'all' : 'best'); setCat(null); }}
+                          onClick={() => { setVf(vf === 'best' ? 'all' : 'best'); }}
                           className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition ${vf === 'best' ? 'bg-brand text-white border-brand shadow-sm' : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'}`}
                         >
-                          ⭐ {t.best}
+                          ★ {t.best}
                         </button>
                         <button
                           type="button"
                           onClick={() => setSpicyOnly(s => !s)}
                           className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition ${spicyOnly ? 'bg-red-600 text-white border-red-600 shadow-sm' : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'}`}
                         >
-                          🌶️ Spicy
+                          Spicy
                         </button>
                         {data.hotel.hasBar && (
                           <button
                             type="button"
-                            onClick={() => { setVf(vf === 'bar' ? 'all' : 'bar'); setCat(null); }}
+                            onClick={() => { setVf(vf === 'bar' ? 'all' : 'bar'); }}
                             className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition ${vf === 'bar' ? 'bg-brand text-white border-brand shadow-sm' : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'}`}
                           >
-                            🍸 {t.bar}
+                            {t.bar}
                           </button>
                         )}
                       </div>
@@ -690,17 +703,17 @@ export default function Customer() {
                 </div>
               )}
 
-              {/* Active Filter Chips Summary when Filter Drawer Closed */}
+              {/* Active Filter Chips Summary (ONLY for actual Filters, never Category tabs) */}
               {!filtersOpen && activeFilterCount > 0 && (
                 <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
                   {vf !== 'all' && (
                     <button type="button" onClick={() => setVf('all')} className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-orange-50 border border-orange-200 text-brand text-xs font-semibold whitespace-nowrap">
-                      {vf === 'veg' ? '🟢 Pure Veg' : vf === 'nonveg' ? '🔴 Non-Veg' : vf === 'best' ? '⭐ Bestsellers' : '🍸 Bar & Drinks'} ×
+                      {vf === 'veg' ? 'Pure Veg' : vf === 'nonveg' ? 'Non-Veg' : vf === 'best' ? 'Bestsellers' : 'Bar & Drinks'} ×
                     </button>
                   )}
                   {spicyOnly && (
                     <button type="button" onClick={() => setSpicyOnly(false)} className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-red-50 border border-red-200 text-red-700 text-xs font-semibold whitespace-nowrap">
-                      🌶️ Spicy ×
+                      Spicy ×
                     </button>
                   )}
                   {priceSort !== 'default' && (
@@ -708,7 +721,7 @@ export default function Customer() {
                       {priceSort === 'asc' ? 'Price: Low → High' : 'Price: High → Low'} ×
                     </button>
                   )}
-                  <button type="button" onClick={() => { setQ(''); setVf('all'); setSpicyOnly(false); setPriceSort('default'); setCat(null); }} className="px-2 py-1 text-xs font-semibold text-slate-500 hover:text-brand whitespace-nowrap">
+                  <button type="button" onClick={() => { setQ(''); setVf('all'); setSpicyOnly(false); setPriceSort('default'); }} className="px-2 py-1 text-xs font-semibold text-slate-500 hover:text-brand whitespace-nowrap">
                     Clear all
                   </button>
                 </div>
@@ -950,22 +963,27 @@ export default function Customer() {
                     </div>
                     <div className="divide-y divide-slate-100">
                       {cart.map(c => (
-                        <div key={c.key} className="py-3 flex items-center justify-between gap-2.5">
-                          <div className="flex-1 min-w-0">
-                            <div className="flex items-center gap-1.5">
+                        <div key={c.key} className="py-3.5 flex items-center justify-between gap-2.5">
+                          <div className="flex-1 min-w-0 space-y-0.5">
+                            <div className="flex items-center gap-2">
                               <VegDot veg={c.item.is_veg} />
                               <span className="font-medium text-sm text-ink truncate">{name(c.item)}</span>
                             </div>
-                            {c.opts.length > 0 && <div className="text-xs text-slate-500 pl-5">{c.opts.map(o => o.name).join(', ')}</div>}
-                            {c.notes && <div className="text-xs text-amber-700 pl-5">“{c.notes}”</div>}
+                            {c.opts.length > 0 && <div className="text-xs text-slate-500 pl-6">{c.opts.map(o => o.name).join(', ')}</div>}
+                            {c.notes && <div className="text-xs text-amber-700 pl-6">“{c.notes}”</div>}
+                            {c.item.options?.length > 0 && (
+                              <button type="button" onClick={() => setPick(c.item)} className="text-[11px] font-semibold text-brand pl-6 hover:underline">
+                                + Add another size / customize
+                              </button>
+                            )}
                           </div>
-                          {/* Unified Swiggy/Zomato Stepper Pill */}
-                          <div className="inline-flex items-center rounded-xl border border-orange-300 bg-orange-50/70 text-brand shadow-sm overflow-hidden shrink-0">
-                            <button type="button" className="px-2.5 py-1.5 font-bold text-sm hover:bg-orange-100" onClick={() => setCart(x => x.map(y => y.key === c.key ? { ...y, qty: y.qty - 1 } : y).filter(y => y.qty > 0))}>−</button>
-                            <span className="w-7 text-center text-xs font-bold text-ink">{c.qty}</span>
-                            <button type="button" className="px-2.5 py-1.5 font-bold text-sm hover:bg-orange-100" onClick={() => setCart(x => x.map(y => y.key === c.key ? { ...y, qty: y.qty + 1 } : y))}>+</button>
+                          {/* Crisp Swiggy/Zomato White & Emerald Stepper Pill */}
+                          <div className="inline-flex items-center rounded-xl bg-white border border-slate-300 shadow-sm h-9 overflow-hidden shrink-0">
+                            <button type="button" className="w-8 h-full font-bold text-base text-emerald-600 hover:bg-emerald-50 grid place-items-center" onClick={() => setCart(x => x.map(y => y.key === c.key ? { ...y, qty: y.qty - 1 } : y).filter(y => y.qty > 0))}>−</button>
+                            <span className="w-7 text-center text-sm font-bold text-ink tabular-nums">{c.qty}</span>
+                            <button type="button" className="w-8 h-full font-bold text-base text-emerald-600 hover:bg-emerald-50 grid place-items-center" onClick={() => setCart(x => x.map(y => y.key === c.key ? { ...y, qty: y.qty + 1 } : y))}>+</button>
                           </div>
-                          <div className="w-16 text-right font-semibold text-sm tabular-nums shrink-0">{money(c.qty * c.unit)}</div>
+                          <div className="w-16 text-right font-semibold text-sm text-ink tabular-nums shrink-0">{money(c.qty * c.unit)}</div>
                         </div>
                       ))}
                     </div>
@@ -1243,17 +1261,17 @@ export default function Customer() {
         </>
       )}
 
-      {/* FLOATING CART BAR (Swiggy/Zomato style, z-40 strictly above z-30 bottom nav) */}
+      {/* FLOATING CART BAR (clean clearance above fixed bottom bar, zero overlap) */}
       {(tab === 'menu' || tab === 'home') && cartCount > 0 && (
-        <div className="fixed bottom-[76px] left-3 right-3 max-w-[548px] md:max-w-md md:left-auto md:right-6 md:bottom-24 mx-auto z-40">
+        <div className="fixed bottom-[90px] left-3 right-3 max-w-[548px] md:max-w-md md:left-auto md:right-6 md:bottom-24 mx-auto z-40">
           <button
             type="button"
             onClick={() => setTab('cart')}
-            className="w-full rounded-2xl bg-brand text-white px-4 py-3 shadow-[0_8px_24px_rgba(249,115,22,0.38)] flex items-center justify-between gap-3 active:scale-[0.99] transition"
+            className="w-full rounded-2xl bg-brand text-white px-3.5 py-2.5 shadow-[0_8px_24px_rgba(249,115,22,0.34)] flex items-center justify-between gap-3 active:scale-[0.99] transition"
           >
             <div className="flex items-center gap-2.5 text-left">
-              <div className="w-9 h-9 rounded-xl bg-white/20 grid place-items-center shrink-0">
-                <IconBag className="w-5 h-5 text-white" />
+              <div className="w-8 h-8 rounded-xl bg-white/20 grid place-items-center shrink-0">
+                <IconBag className="w-4 h-4 text-white" />
               </div>
               <div>
                 <div className="text-xs font-bold leading-tight">{cartCount} {cartCount === 1 ? 'Item' : t.items} · {money(cartTotal)}</div>
@@ -1268,7 +1286,7 @@ export default function Customer() {
       )}
 
       {/* FIXED 4-TAB BOTTOM NAVIGATION (Mobile + Tablet friendly) */}
-      <nav className="fixed bottom-0 left-0 right-0 max-w-xl md:max-w-3xl lg:max-w-5xl mx-auto z-30 bg-white border-t border-slate-200 grid grid-cols-4 px-2 py-2 pb-[calc(0.55rem+env(safe-area-inset-bottom))] shadow-[0_-2px_10px_rgba(15,23,42,0.04)]">
+      <nav className="fixed bottom-0 left-0 right-0 max-w-xl md:max-w-3xl lg:max-w-5xl mx-auto z-30 bg-white border-t border-slate-200 grid grid-cols-4 px-2 py-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] shadow-[0_-2px_10px_rgba(15,23,42,0.04)]">
         {[
           ['home', t.home, (active) => (
             <svg className="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={active ? 2.2 : 1.8}>
