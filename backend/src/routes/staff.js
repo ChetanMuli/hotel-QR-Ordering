@@ -63,7 +63,7 @@ r.post('/order-items/:id/cancel', requirePerm('take_orders', 'floor_view', 'void
 
 // ---- Kitchen ----
 async function loadKitchenHistory(hotelId, { station, from, to }) {
-  const h = await one('SELECT tz_offset_minutes FROM hotels WHERE id=?', [hotelId]);
+  const h = await one('SELECT name, tz_offset_minutes FROM hotels WHERE id=?', [hotelId]);
   const tz = h?.tz_offset_minutes ?? 330;
   const params = [hotelId];
   let dateSql = 'oi.created_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL 24 HOUR)';
@@ -73,47 +73,47 @@ async function loadKitchenHistory(hotelId, { station, from, to }) {
   }
   let stSql = '';
   if (station) { stSql = 'AND oi.station=?'; params.push(station); }
-  const items = await q(`SELECT oi.id,oi.order_id,oi.name,oi.qty,oi.line_total,oi.notes,oi.options_json,oi.status,oi.station,oi.cancel_reason,oi.created_at,o.table_id,t.number tableNumber,t.floor tableFloor,t.area tableArea,o.notes orderNotes
+  const items = await q(`SELECT oi.id,oi.order_id,oi.name,oi.qty,oi.notes,oi.options_json,oi.status,oi.station,oi.cancel_reason,oi.created_at,o.table_id,t.number tableNumber,t.floor tableFloor,t.area tableArea,o.notes orderNotes
     FROM order_items oi JOIN orders o ON o.id=oi.order_id JOIN dining_tables t ON t.id=o.table_id
     WHERE oi.hotel_id=? AND oi.status IN ('SERVED','CANCELLED') AND ${dateSql} ${stSql}
     ORDER BY oi.created_at DESC, oi.id DESC LIMIT 500`, params);
   const byOrder = new Map();
-  let servedQty = 0, cancelledQty = 0, kitchenItems = 0, barItems = 0, totalValue = 0;
+  let servedQty = 0, cancelledQty = 0, kitchenItems = 0, barItems = 0;
   const flatRows = [];
   for (const i of items) {
     const opts = i.options_json ? JSON.parse(i.options_json) : [];
     if (!byOrder.has(i.order_id)) byOrder.set(i.order_id, { orderId: i.order_id, tableNumber: i.tableNumber, tableFloor: i.tableFloor, tableArea: i.tableArea, tableId: i.table_id, createdAt: i.created_at, notes: i.orderNotes, items: [] });
     byOrder.get(i.order_id).items.push({ ...i, options: opts });
-    if (i.status === 'SERVED') { servedQty += i.qty; totalValue += Number(i.line_total || 0); }
+    if (i.status === 'SERVED') servedQty += i.qty;
     else cancelledQty += i.qty;
     if (i.station === 'BAR') barItems += i.qty; else kitchenItems += i.qty;
     const localDt = new Date(new Date(i.created_at).getTime() + tz * 60000);
     flatRows.push({
       date: localDt.toISOString().slice(0, 10),
       time: localDt.toISOString().slice(11, 16),
-      order_id: i.order_id,
-      table: `T${i.tableNumber}`,
+      order_id: `#${i.order_id}`,
+      table: `Table ${i.tableNumber}`,
       floor: i.tableFloor || 'Ground Floor',
       area: i.tableArea || 'Main Hall',
       station: i.station,
       item: i.name + (opts.length ? ` (${opts.map(x => x.name).join(', ')})` : ''),
       qty: i.qty,
-      amount: r2(i.line_total || 0),
       status: i.status,
-      reason: i.cancel_reason || '',
+      reason: i.cancel_reason || '-',
     });
   }
   const orders = [...byOrder.values()];
   return {
+    hotelName: h?.name || '',
     orders,
     flatRows,
-    summary: { totalOrders: orders.length, totalItems: items.length, servedQty, cancelledQty, kitchenItems, barItems, totalValue: r2(totalValue) },
+    summary: { totalOrders: orders.length, totalItems: items.length, servedQty, cancelledQty, kitchenItems, barItems },
   };
 }
 
 r.get('/kitchen/orders', requirePerm('kitchen_access'), ah(async (req, res) => {
   const station = req.query.station ? String(req.query.station) : null;
-  const items = await q(`SELECT oi.id,oi.order_id,oi.name,oi.qty,oi.line_total,oi.notes,oi.options_json,oi.status,oi.station,oi.created_at,o.table_id,t.number tableNumber,t.floor tableFloor,t.area tableArea,o.notes orderNotes
+  const items = await q(`SELECT oi.id,oi.order_id,oi.name,oi.qty,oi.notes,oi.options_json,oi.status,oi.station,oi.created_at,o.table_id,t.number tableNumber,t.floor tableFloor,t.area tableArea,o.notes orderNotes
     FROM order_items oi JOIN orders o ON o.id=oi.order_id JOIN dining_tables t ON t.id=o.table_id
     WHERE oi.hotel_id=? AND oi.status IN ('NEW','PREPARING','READY') ${station ? 'AND oi.station=?' : ''} ORDER BY oi.created_at DESC, oi.id`, station ? [req.user.hotelId, station] : [req.user.hotelId]);
   const byOrder = new Map();
@@ -139,13 +139,13 @@ r.get('/kitchen/report.xlsx', requirePerm('kitchen_access', 'view_reports'), ah(
   const data = await loadKitchenHistory(req.user.hotelId, { station: station ? String(station) : null, from: from ? String(from) : null, to: to ? String(to) : null });
   res.setHeader('Content-Disposition', 'attachment; filename="kitchen-history-report.xlsx"');
   res.type('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-  await tableXlsx(`Kitchen Report ${from || '24h'}`, data.flatRows, res);
+  await tableXlsx('Kitchen & Bar Order Report', data.flatRows, res, { hotelName: data.hotelName, period: from && to ? `${from} to ${to}` : 'Last 24 Hours' });
 }));
 r.get('/kitchen/report.pdf', requirePerm('kitchen_access', 'view_reports'), ah(async (req, res) => {
   const { station, from, to } = req.query;
   const data = await loadKitchenHistory(req.user.hotelId, { station: station ? String(station) : null, from: from ? String(from) : null, to: to ? String(to) : null });
   res.type('pdf');
-  tablePdf(`Kitchen & Bar Report (${from && to ? `${from} to ${to}` : 'Last 24h'})`, data.flatRows, res);
+  tablePdf('Kitchen & Bar Order Report', data.flatRows, res, { hotelName: data.hotelName, period: from && to ? `${from} to ${to}` : 'Last 24 Hours' });
 }));
 r.patch('/order-items/:id/status', requirePerm('kitchen_access'), validate(z.object({ status: z.enum(['NEW', 'PREPARING', 'READY', 'SERVED']) })),
   ah(async (req, res) => {

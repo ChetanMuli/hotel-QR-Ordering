@@ -23,6 +23,7 @@ export async function migrate() {
   await ensureColumn(conn, 'hotels', 'bank_name', 'VARCHAR(120) NULL AFTER bank_account_name');
   await ensureColumn(conn, 'hotels', 'bank_account_number', 'VARCHAR(40) NULL AFTER bank_name');
   await ensureColumn(conn, 'hotels', 'bank_ifsc', 'VARCHAR(20) NULL AFTER bank_account_number');
+  await ensureColumn(conn, 'hotels', 'google_review_url', 'VARCHAR(500) NULL AFTER bank_ifsc');
   await ensureColumn(conn, 'dining_tables', 'floor', "VARCHAR(40) NOT NULL DEFAULT 'Ground Floor' AFTER number");
   await ensureColumn(conn, 'dining_tables', 'area', "VARCHAR(50) NOT NULL DEFAULT 'Main Hall' AFTER floor");
   await ensureColumn(conn, 'menu_items', 'is_bestseller', 'TINYINT(1) NOT NULL DEFAULT 0 AFTER is_veg');

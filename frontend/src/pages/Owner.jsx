@@ -1185,6 +1185,9 @@ export function SettingsAdmin() {
           <Field label="Phone"><input className="input" disabled={dis} value={f.phone || ''} onChange={set('phone')} /></Field>
         </div>
         <Field label="Address"><input className="input" disabled={dis} value={f.address || ''} onChange={set('address')} /></Field>
+        <Field label="Google Review Link (Optional — shown after customer payment)">
+          <input className="input" disabled={dis} placeholder="https://g.page/r/.../review (leave blank for Google Maps search fallback)" value={f.google_review_url || ''} onChange={set('google_review_url')} />
+        </Field>
         <div className="grid grid-cols-3 gap-2">
           <Field label="GST %"><input className="input" type="number" disabled={dis} value={f.tax_percent} onChange={set('tax_percent')} /></Field>
           <Field label="Service %"><input className="input" type="number" disabled={dis} value={f.service_charge_percent} onChange={set('service_charge_percent')} /></Field>
@@ -1202,7 +1205,7 @@ export function SettingsAdmin() {
           className="btn btn-primary w-full"
           disabled={dis}
           onClick={wrap(async () => {
-            await api('/api/owner/settings', { method: 'PUT', body: { name: f.name, gstin: f.gstin || null, address: f.address || null, phone: f.phone || null, tax_percent: f.tax_percent, service_charge_percent: f.service_charge_percent, discount_limit_percent: f.discount_limit_percent, pending_alert_minutes: f.pending_alert_minutes, brand_color: f.brand_color, logo_url: f.logo_url || '', bill_prefix: f.bill_prefix, is_open: f.is_open, has_bar: f.has_bar, upi_id: g.upi_id || null, upi_name: g.upi_name || null } });
+            await api('/api/owner/settings', { method: 'PUT', body: { name: f.name, gstin: f.gstin || null, address: f.address || null, phone: f.phone || null, tax_percent: f.tax_percent, service_charge_percent: f.service_charge_percent, discount_limit_percent: f.discount_limit_percent, pending_alert_minutes: f.pending_alert_minutes, brand_color: f.brand_color, logo_url: f.logo_url || '', bill_prefix: f.bill_prefix, is_open: f.is_open, has_bar: f.has_bar, upi_id: g.upi_id || null, upi_name: g.upi_name || null, google_review_url: f.google_review_url || '' } });
             if (role !== 'SUPER_ADMIN') {
               const me = await api('/api/auth/me');
               setSession(me);
@@ -1254,6 +1257,30 @@ export function SettingsAdmin() {
 }
 
 const REPORTS = [['summary', 'Sales Summary'], ['payment-modes', 'Payment Modes (Cash/Online)'], ['items', 'Top Selling Items'], ['items?order=asc', 'Bottom Items'], ['categories', 'Category Sales'], ['peak-hours', 'Peak Hours'], ['tables', 'Table Revenue & Turnover'], ['staff', 'Staff Orders & Collections'], ['discounts-cancellations', 'Discounts & Cancellations'], ['feedback', 'Guest Feedback']];
+const REP_COL_LABELS = {
+  period: 'Period', bills: 'Paid Bills', revenue: 'Revenue', avg_bill: 'Avg Bill', discounts: 'Discounts', tax: 'GST / Tax',
+  mode: 'Payment Mode', confirmation: 'Confirmation', payments: 'Payments', amount: 'Amount',
+  item: 'Item Name', qty: 'Qty Sold', sales: 'Total Sales', category: 'Category', hour: 'Hour of Day',
+  table: 'Table', sessions: 'Sessions', avg_turnover_min: 'Avg Stay (min)',
+  staff: 'Staff Member', role: 'Role', orders_taken: 'Orders Taken', payments_taken: 'Payments Taken', amount_collected: 'Amount Collected',
+  type: 'Type', ref: 'Reference', reason: 'Reason', at: 'Date & Time', rating: 'Rating', comment: 'Guest Comment', created_at: 'Submitted At',
+};
+const REP_MONEY = new Set(['revenue', 'avg_bill', 'discounts', 'tax', 'amount', 'sales', 'amount_collected']);
+const REP_SUM = new Set(['bills', 'revenue', 'discounts', 'tax', 'payments', 'amount', 'qty', 'sales', 'sessions', 'orders_taken', 'payments_taken', 'amount_collected']);
+const fmtRepCell = (c, v) => {
+  if (v == null || v === '') return '—';
+  if (c === 'hour' && !Number.isNaN(Number(v))) {
+    const h = Number(v);
+    return `${String(h % 12 === 0 ? 12 : h % 12).padStart(2, '0')}:00 ${h >= 12 ? 'PM' : 'AM'}`;
+  }
+  if ((c === 'at' || c === 'created_at') && !Number.isNaN(Date.parse(v))) {
+    return new Date(v).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+  }
+  if (c === 'rating') return `★ ${v}/5`;
+  if (REP_MONEY.has(c) && !Number.isNaN(Number(v))) return money(v);
+  return String(v);
+};
+
 export function Reports() {
   const today = new Date().toISOString().slice(0, 10);
   const [from, setFrom] = useState(new Date(Date.now() - 29 * 864e5).toISOString().slice(0, 10));
@@ -1282,6 +1309,8 @@ export function Reports() {
   const loadCl = () => api(`/api/reports/closing?date=${to}`).then(setCl).catch(() => {});
   useEffect(() => { loadCl(); }, [to]);
   const cols = data?.rows?.[0] ? Object.keys(data.rows[0]) : [];
+  const repTitle = REPORTS.find(([k]) => k === rep)?.[1] || 'Report';
+  const showFooter = (data?.rows?.length || 0) > 0 && cols.some(c => REP_SUM.has(c));
 
   return (
     <div className="space-y-4">
@@ -1297,10 +1326,10 @@ export function Reports() {
           {rep === 'summary' && <Field label="Group By"><select className="input" value={group} onChange={e => setGroup(e.target.value)}><option value="day">Day</option><option value="week">Week</option><option value="month">Month</option></select></Field>}
           <Field label="From"><input className="input" type="date" value={from} onChange={e => { setPreset('custom'); setFrom(e.target.value); }} /></Field>
           <Field label="To"><input className="input" type="date" value={to} onChange={e => { setPreset('custom'); setTo(e.target.value); }} /></Field>
-          <div className="flex flex-wrap gap-2 mb-3">
-            <button className="btn btn-ghost" onClick={() => openFile('/api/reports/' + qs('&format=xlsx'), { download: `${rep.split('?')[0]}.xlsx` })}>📊 Excel (.xlsx)</button>
-            <button className="btn btn-ghost" onClick={() => openFile('/api/reports/' + qs('&format=csv'), { download: `${rep.split('?')[0]}.csv` })}>📄 CSV</button>
-            <button className="btn btn-ghost" onClick={() => openFile('/api/reports/' + qs('&format=pdf'))}>🖨 PDF</button>
+          <div className="flex flex-wrap gap-2 ml-auto">
+            <button className="btn btn-ghost !min-h-[38px] text-xs" onClick={() => openFile('/api/reports/' + qs('&format=xlsx'), { download: `${rep.split('?')[0]}.xlsx` })}>📊 Excel (.xlsx)</button>
+            <button className="btn btn-ghost !min-h-[38px] text-xs" onClick={() => openFile('/api/reports/' + qs('&format=csv'), { download: `${rep.split('?')[0]}.csv` })}>📄 CSV</button>
+            <button className="btn btn-primary !min-h-[38px] text-xs" onClick={() => openFile('/api/reports/' + qs('&format=pdf'))}>🖨 PDF Report</button>
           </div>
         </div>
       </div>
@@ -1313,14 +1342,54 @@ export function Reports() {
         </div>
       )}
 
-      <div className="card overflow-x-auto">
-        <table className="w-full zebra">
-          <thead><tr>{cols.map(c => <th key={c} className="th">{c.replace(/_/g, ' ')}</th>)}</tr></thead>
-          <tbody>
-            {data?.rows?.map((r, i) => <tr key={i}>{cols.map(c => <td key={c} className="td">{String(r[c] ?? '')}</td>)}</tr>)}
-            {data && !data.rows.length && <tr><td className="td text-slate-400">No data in this range</td></tr>}
-          </tbody>
-        </table>
+      <div className="card !p-0 overflow-hidden">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b border-slate-100 bg-slate-50/70">
+          <div>
+            <h3 className="font-heading font-semibold text-sm text-ink">{repTitle}</h3>
+            <p className="text-xs text-slate-500">{from} to {to}</p>
+          </div>
+          <span className="pill bg-white border border-slate-200 text-slate-600">{data?.rows?.length ?? 0} record(s)</span>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full zebra text-sm">
+            <thead>
+              <tr className="bg-slate-800 text-white">
+                {cols.map(c => (
+                  <th key={c} className={`px-3 py-2.5 text-xs font-semibold uppercase tracking-wide whitespace-nowrap ${REP_MONEY.has(c) ? 'text-right' : 'text-left'}`}>
+                    {REP_COL_LABELS[c] || c.replace(/_/g, ' ')}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {data?.rows?.map((r, i) => (
+                <tr key={i}>
+                  {cols.map(c => (
+                    <td key={c} className={`td whitespace-nowrap ${REP_MONEY.has(c) ? 'text-right font-semibold tabular-nums' : ''} ${c === 'rating' ? 'text-amber-600 font-semibold' : ''}`}>
+                      {fmtRepCell(c, r[c])}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+              {data && !data.rows.length && <tr><td colSpan={Math.max(1, cols.length)} className="td text-center py-8 text-slate-400">No data found in this date range</td></tr>}
+            </tbody>
+            {showFooter && (
+              <tfoot>
+                <tr className="bg-orange-50/80 border-t-2 border-orange-200 font-bold text-ink">
+                  {cols.map((c, idx) => (
+                    <td key={c} className={`px-3 py-2.5 text-xs whitespace-nowrap ${REP_MONEY.has(c) ? 'text-right tabular-nums text-brand' : ''}`}>
+                      {idx === 0 ? 'TOTAL' : REP_SUM.has(c) ? (
+                        REP_MONEY.has(c)
+                          ? money(data.rows.reduce((a, r) => a + Number(r[c] || 0), 0))
+                          : Math.round(data.rows.reduce((a, r) => a + Number(r[c] || 0), 0) * 100) / 100
+                      ) : ''}
+                    </td>
+                  ))}
+                </tr>
+              </tfoot>
+            )}
+          </table>
+        </div>
       </div>
 
       {cl && (

@@ -311,16 +311,16 @@ r.patch('/users/:id', requirePerm('manage_staff'), validate(z.object({
 
 // ---------- Settings & Bank Payouts (hotel row is always the token's hotel) ----------
 r.get('/settings', requirePerm('settings_access', 'billing_payments', 'manage_tables_qr', 'manage_menu', 'view_reports'), ah(async (req, res) => {
-  const h = await one('SELECT name,slug,gstin,address,phone,tax_percent,service_charge_percent,discount_limit_percent,pending_alert_minutes,tz_offset_minutes,brand_color,logo_url,bill_prefix,is_open,has_bar,upi_id,upi_name,bank_account_name,bank_name,bank_account_number,bank_ifsc,gateway_provider,gateway_key_id,(gateway_secret_enc IS NOT NULL) has_secret,(gateway_webhook_secret_enc IS NOT NULL) has_webhook_secret,webhook_key FROM hotels WHERE id=?', [H(req)]);
+  const h = await one('SELECT name,slug,gstin,address,phone,tax_percent,service_charge_percent,discount_limit_percent,pending_alert_minutes,tz_offset_minutes,brand_color,logo_url,bill_prefix,is_open,has_bar,upi_id,upi_name,bank_account_name,bank_name,bank_account_number,bank_ifsc,google_review_url,gateway_provider,gateway_key_id,(gateway_secret_enc IS NOT NULL) has_secret,(gateway_webhook_secret_enc IS NOT NULL) has_webhook_secret,webhook_key FROM hotels WHERE id=?', [H(req)]);
   res.json({ ...h, webhookUrl: `<YOUR_API_URL>/api/webhooks/razorpay/${h.webhook_key}`, access: await getHotelAccess(H(req)) });
 }));
 r.put('/settings', OWN, validate(z.object({ name: z.string().min(1).max(150), gstin: z.string().max(20).nullish(), address: z.string().max(300).nullish(), phone: z.string().max(30).nullish(),
   tax_percent: z.number().min(0).max(40), service_charge_percent: z.number().min(0).max(30), discount_limit_percent: z.number().min(0).max(100), pending_alert_minutes: z.number().int().min(1).max(240),
   brand_color: z.string().regex(/^#[0-9a-fA-F]{6}$/), logo_url: z.string().max(500).nullish().or(z.literal('')), bill_prefix: z.string().min(1).max(10), is_open: z.boolean(), has_bar: z.boolean().optional(),
-  upi_id: z.string().max(120).nullish(), upi_name: z.string().max(120).nullish() })), ah(async (req, res) => {
+  upi_id: z.string().max(120).nullish(), upi_name: z.string().max(120).nullish(), google_review_url: z.string().max(500).nullish().or(z.literal('')) })), ah(async (req, res) => {
   const b = req.body;
-  await q('UPDATE hotels SET name=?,gstin=?,address=?,phone=?,tax_percent=?,service_charge_percent=?,discount_limit_percent=?,pending_alert_minutes=?,brand_color=?,logo_url=?,bill_prefix=?,is_open=?,has_bar=COALESCE(?,has_bar),upi_id=COALESCE(?,upi_id),upi_name=COALESCE(?,upi_name) WHERE id=?',
-    [b.name, b.gstin || null, b.address || null, b.phone || null, b.tax_percent, b.service_charge_percent, b.discount_limit_percent, b.pending_alert_minutes, b.brand_color, b.logo_url || null, b.bill_prefix, b.is_open ? 1 : 0, b.has_bar !== undefined ? (b.has_bar ? 1 : 0) : null, b.upi_id !== undefined ? (b.upi_id?.trim() || null) : null, b.upi_name !== undefined ? (b.upi_name?.trim() || null) : null, H(req)]);
+  await q('UPDATE hotels SET name=?,gstin=?,address=?,phone=?,tax_percent=?,service_charge_percent=?,discount_limit_percent=?,pending_alert_minutes=?,brand_color=?,logo_url=?,bill_prefix=?,is_open=?,has_bar=COALESCE(?,has_bar),upi_id=COALESCE(?,upi_id),upi_name=COALESCE(?,upi_name),google_review_url=? WHERE id=?',
+    [b.name, b.gstin || null, b.address || null, b.phone || null, b.tax_percent, b.service_charge_percent, b.discount_limit_percent, b.pending_alert_minutes, b.brand_color, b.logo_url || null, b.bill_prefix, b.is_open ? 1 : 0, b.has_bar !== undefined ? (b.has_bar ? 1 : 0) : null, b.upi_id !== undefined ? (b.upi_id?.trim() || null) : null, b.upi_name !== undefined ? (b.upi_name?.trim() || null) : null, b.google_review_url?.trim() || null, H(req)]);
   res.json({ ok: true });
 }));
 r.put('/bank', OWN, validate(z.object({

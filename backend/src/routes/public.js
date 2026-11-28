@@ -52,7 +52,7 @@ publicRouter.get('/scan/:slug/:token', ah(async (req, res) => {
   const guestToken = jwt.sign({ typ: 'guest', hotelId: hotel.id, tableId: table.id }, config.jwtSecret, { expiresIn: '10h' });
   const onlineOk = !!providerFor(hotel) && !!access.limits?.onlinePayments;
   res.json({
-    hotel: { name: hotel.name, slug: hotel.slug, brandColor: hotel.brand_color, logoUrl: hotel.logo_url, taxPercent: hotel.tax_percent, multiLanguage: access.limits?.multiLanguage ?? true, hasBar: !!hotel.has_bar, upiId: hotel.upi_id || null, upiName: hotel.upi_name || hotel.name },
+    hotel: { name: hotel.name, slug: hotel.slug, address: hotel.address || null, brandColor: hotel.brand_color, logoUrl: hotel.logo_url, taxPercent: hotel.tax_percent, multiLanguage: access.limits?.multiLanguage ?? true, hasBar: !!hotel.has_bar, upiId: hotel.upi_id || null, upiName: hotel.upi_name || hotel.name, googleReviewUrl: hotel.google_review_url || null },
     table: { id: table.id, number: table.number, floor: table.floor, area: table.area },
     orderingEnabled: access.orderingAllowed && !closed,
     orderingMessage: !access.orderingAllowed ? 'Ordering is temporarily unavailable. Please ask the staff.' : closed ? 'We are closed right now.' : '',

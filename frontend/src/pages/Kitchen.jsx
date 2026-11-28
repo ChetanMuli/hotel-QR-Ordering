@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { api, openFile, money, errMsg } from '../api.js';
+import { api, openFile, errMsg } from '../api.js';
 import { useAuth, useToast } from '../store.js';
 import { useSocket, beep } from '../socket.js';
 import { mins, Modal } from '../ui.jsx';
@@ -284,11 +284,11 @@ export default function Kitchen() {
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
-              <div className="rounded-xl bg-slate-50 p-2.5 border border-slate-200/70"><div className="text-[11px] text-slate-500">Orders</div><div className="font-heading font-bold text-lg">{summary.totalOrders ?? history.length}</div></div>
+              <div className="rounded-xl bg-slate-50 p-2.5 border border-slate-200/70"><div className="text-[11px] text-slate-500">Total Orders</div><div className="font-heading font-bold text-lg">{summary.totalOrders ?? history.length}</div></div>
+              <div className="rounded-xl bg-orange-50/70 p-2.5 border border-orange-200/70"><div className="text-[11px] text-orange-800">Total Line Items</div><div className="font-heading font-bold text-lg text-brand">{summary.totalItems ?? 0}</div></div>
               <div className="rounded-xl bg-emerald-50/70 p-2.5 border border-emerald-200/70"><div className="text-[11px] text-emerald-700">Served Qty</div><div className="font-heading font-bold text-lg text-emerald-800">{summary.servedQty ?? 0}</div></div>
               <div className="rounded-xl bg-red-50/70 p-2.5 border border-red-200/70"><div className="text-[11px] text-red-700">Cancelled Qty</div><div className="font-heading font-bold text-lg text-red-700">{summary.cancelledQty ?? 0}</div></div>
-              <div className="rounded-xl bg-slate-50 p-2.5 border border-slate-200/70"><div className="text-[11px] text-slate-500">Kitchen / Bar</div><div className="font-heading font-bold text-lg">{summary.kitchenItems ?? 0} / {summary.barItems ?? 0}</div></div>
-              <div className="rounded-xl bg-orange-50/70 p-2.5 border border-orange-200/70 col-span-2 sm:col-span-1"><div className="text-[11px] text-orange-800">Served Value</div><div className="font-heading font-bold text-lg text-brand">{money(summary.totalValue ?? 0)}</div></div>
+              <div className="rounded-xl bg-slate-50 p-2.5 border border-slate-200/70 col-span-2 sm:col-span-1"><div className="text-[11px] text-slate-500">Kitchen / Bar Qty</div><div className="font-heading font-bold text-lg">{summary.kitchenItems ?? 0} / {summary.barItems ?? 0}</div></div>
             </div>
           </div>
 
@@ -316,7 +316,6 @@ export default function Kitchen() {
                         {i.cancel_reason && <div className="text-xs text-red-600">Reason: {i.cancel_reason}</div>}
                       </div>
                       <div className="flex items-center gap-2 shrink-0">
-                        {i.status === 'SERVED' && <span className="text-xs font-semibold text-slate-600">{money(i.line_total)}</span>}
                         <span className={`text-[10px] px-2 py-0.5 rounded-full font-semibold ${HIST_CLR[i.status]}`}>{i.status}</span>
                       </div>
                     </div>

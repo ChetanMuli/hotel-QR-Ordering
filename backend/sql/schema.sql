@@ -23,6 +23,7 @@ CREATE TABLE IF NOT EXISTS hotels (
   upi_id VARCHAR(120) NULL, upi_name VARCHAR(120) NULL,
   bank_account_name VARCHAR(120) NULL, bank_name VARCHAR(120) NULL,
   bank_account_number VARCHAR(40) NULL, bank_ifsc VARCHAR(20) NULL,
+  google_review_url VARCHAR(500) NULL,
   webhook_key VARCHAR(64) NOT NULL UNIQUE,
   has_bar TINYINT(1) NOT NULL DEFAULT 1,
   is_open TINYINT(1) NOT NULL DEFAULT 1,

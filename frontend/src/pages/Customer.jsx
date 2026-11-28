@@ -59,8 +59,14 @@ export default function Customer() {
   const [upiRef, setUpiRef] = useState('');
   const [upiNotified, setUpiNotified] = useState(false);
   const [reconnecting, setReconnecting] = useState(false);
+  const [showSplash, setShowSplash] = useState(true);
   const lastSess = useRef(null);
   const hasDataRef = useRef(false);
+
+  useEffect(() => {
+    const id = setTimeout(() => setShowSplash(false), 1650);
+    return () => clearTimeout(id);
+  }, []);
 
   const flash = m => { setToast(m); setTimeout(() => setToast(''), 2800); };
 
@@ -300,6 +306,39 @@ export default function Customer() {
     return () => { ok = false; };
   }, [upiPayUri]);
 
+  if (showSplash && !err) {
+    return (
+      <div
+        onClick={() => setShowSplash(false)}
+        className="min-h-screen max-w-xl mx-auto bg-white flex flex-col items-center justify-between p-6 text-center relative overflow-hidden cursor-pointer select-none"
+      >
+        <div className="pt-4 text-[11px] font-medium text-slate-400 tracking-wide">SMART DINE-IN QR</div>
+        <div className="space-y-4 my-auto">
+          <div className="w-20 h-20 rounded-3xl mx-auto bg-gradient-to-br from-orange-400 to-orange-500 text-white grid place-items-center shadow-lg shadow-orange-500/20 text-3xl font-heading font-bold">
+            K
+          </div>
+          <div className="space-y-1">
+            <div className="text-[11px] uppercase tracking-[0.2em] text-slate-400 font-semibold">Powered By</div>
+            <h1 className="font-heading text-xl font-bold text-ink leading-snug">
+              KairoEdge Technologies Pvt Ltd
+            </h1>
+            {data?.hotel?.name && (
+              <p className="text-xs text-slate-500 pt-1">
+                Opening menu for <b className="text-brand">{data.hotel.name}</b>{data?.table?.number ? ` · Table ${data.table.number}` : ''}…
+              </p>
+            )}
+          </div>
+          <div className="w-28 h-1 bg-slate-100 rounded-full mx-auto overflow-hidden">
+            <div className="h-full bg-brand rounded-full animate-pulse w-2/3" />
+          </div>
+        </div>
+        <button type="button" onClick={() => setShowSplash(false)} className="pb-4 text-xs text-slate-400 hover:text-brand font-medium">
+          Tap anywhere to continue →
+        </button>
+      </div>
+    );
+  }
+
   if (err) {
     return (
       <div className="min-h-screen grid place-items-center p-6 bg-white text-center">
@@ -404,6 +443,9 @@ export default function Customer() {
                     🧾 {t.due}: {money(sess.amountDue)}
                   </button>
                 )}
+              </div>
+              <div className="pt-3 border-t border-slate-100 text-[10px] text-slate-400">
+                Powered by <b className="text-slate-500">KairoEdge Technologies Pvt Ltd</b>
               </div>
             </div>
           </div>
@@ -772,18 +814,69 @@ export default function Customer() {
                 </div>
               ) : (
                 <>
-                  <div className="card">
-                    <div className="flex items-center justify-between mb-2">
-                      <h3 className="font-heading font-semibold text-sm">{sess.billNumber ? `Bill ${sess.billNumber}` : 'Running Bill Estimate'}</h3>
-                      <button className="text-xs text-brand font-semibold" onClick={() => setTab('orders')}>Track Order Status →</button>
-                    </div>
-                    <div className="divide-y divide-slate-100">
-                      {sess.orders.flatMap(o => o.items).filter(i => i.status !== 'CANCELLED').map(i => (
-                        <div key={i.id} className="flex justify-between py-1.5 text-sm">
-                          <span>{i.qty} × {i.name}{i.options?.length ? <span className="text-xs text-slate-400"> ({i.options.map(x => x.name).join(', ')})</span> : null}</span>
-                          <span className="font-medium">{money(i.lineTotal)}</span>
+                  <div className="card !p-0 overflow-hidden border border-slate-200">
+                    {/* Receipt Header */}
+                    <div className="bg-gradient-to-r from-slate-900 to-slate-800 text-white px-4 py-3 flex items-start justify-between gap-2">
+                      <div>
+                        <div className="text-[10px] uppercase tracking-[0.18em] text-orange-300 font-semibold">
+                          {sess.billNumber ? 'Tax Invoice' : 'Running Bill Estimate'}
                         </div>
-                      ))}
+                        <div className="font-heading font-bold text-base leading-tight mt-0.5">{data.hotel.name}</div>
+                        <div className="text-[11px] text-slate-300 mt-0.5">
+                          Table {data.table.number}{data.table.floor ? ` · ${data.table.floor}` : ''}
+                          {sess.billNumber ? ` · #${sess.billNumber}` : ''}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        className="text-[11px] bg-white/10 hover:bg-white/20 text-white px-2.5 py-1 rounded-lg font-medium shrink-0"
+                        onClick={() => setTab('orders')}
+                      >
+                        Orders →
+                      </button>
+                    </div>
+
+                    {/* Receipt Items Table */}
+                    <div className="px-4 py-3">
+                      <div className="grid grid-cols-12 text-[10px] font-semibold uppercase tracking-wider text-slate-400 pb-2 border-b border-dashed border-slate-200">
+                        <div className="col-span-7">Item</div>
+                        <div className="col-span-2 text-center">Qty</div>
+                        <div className="col-span-3 text-right">Amount</div>
+                      </div>
+                      <div className="divide-y divide-slate-100">
+                        {sess.orders.flatMap(o => o.items).filter(i => i.status !== 'CANCELLED').map(i => (
+                          <div key={i.id} className="grid grid-cols-12 items-start py-2 text-sm gap-1">
+                            <div className="col-span-7 pr-1">
+                              <div className="font-medium text-ink leading-snug">{i.name}</div>
+                              {i.options?.length ? <div className="text-[11px] text-slate-400">{i.options.map(x => x.name).join(', ')}</div> : null}
+                            </div>
+                            <div className="col-span-2 text-center text-xs font-semibold text-slate-600 pt-0.5">{i.qty}</div>
+                            <div className="col-span-3 text-right font-semibold text-ink tabular-nums">{money(i.lineTotal)}</div>
+                          </div>
+                        ))}
+                      </div>
+
+                      {/* Totals Summary inside the same receipt card */}
+                      <div className="mt-2 pt-3 border-t border-dashed border-slate-300 text-sm space-y-1.5">
+                        <Row l={t.subtotal} v={money(sess.subtotal)} />
+                        {sess.discount > 0 && <Row l={t.discount} v={'−' + money(sess.discount)} />}
+                        {sess.serviceCharge > 0 && <Row l={t.service} v={money(sess.serviceCharge)} />}
+                        <Row l={`${t.tax} (${data.hotel.taxPercent}%)`} v={money(sess.tax)} />
+                        {(sess.tip > 0 || (!sess.billGenerated && tip > 0)) && <Row l={t.tip} v={money(sess.billGenerated ? sess.tip : tip)} />}
+                        <div className="rounded-xl bg-slate-50 border border-slate-200/80 px-3 py-2.5 mt-2 space-y-1">
+                          <Row l={t.total} v={money(sess.billGenerated ? sess.total : +(sess.total + tip).toFixed(2))} bold />
+                          {sess.paid > 0 && <Row l={t.paid} v={money(sess.paid)} />}
+                          <div className="flex justify-between items-center pt-1 border-t border-slate-200 font-heading font-bold text-base text-brand">
+                            <span>{t.balance}</span>
+                            <span className="tabular-nums">{money(billDisplayTotal)}</span>
+                          </div>
+                        </div>
+                        {!sess.billGenerated && <p className="text-[11px] text-slate-400 pt-0.5">* {data.hotel.taxPercent}% GST included in estimate</p>}
+                      </div>
+                    </div>
+
+                    <div className="bg-slate-50 border-t border-slate-100 px-4 py-2 text-center text-[10px] text-slate-400">
+                      Powered by KairoEdge Technologies Pvt Ltd
                     </div>
                   </div>
 
@@ -799,20 +892,6 @@ export default function Customer() {
                       </div>
                     </div>
                   )}
-
-                  <div className="card text-sm space-y-1">
-                    <Row l={t.subtotal} v={money(sess.subtotal)} />
-                    {sess.discount > 0 && <Row l={t.discount} v={'−' + money(sess.discount)} />}
-                    {sess.serviceCharge > 0 && <Row l={t.service} v={money(sess.serviceCharge)} />}
-                    <Row l={`${t.tax} (${data.hotel.taxPercent}%)`} v={money(sess.tax)} />
-                    {(sess.tip > 0 || (!sess.billGenerated && tip > 0)) && <Row l={t.tip} v={money(sess.billGenerated ? sess.tip : tip)} />}
-                    <div className="border-t pt-1.5 mt-1.5">
-                      <Row l={t.total} v={money(sess.billGenerated ? sess.total : +(sess.total + tip).toFixed(2))} bold />
-                      {sess.paid > 0 && <Row l={t.paid} v={money(sess.paid)} />}
-                      <Row l={t.balance} v={money(billDisplayTotal)} bold />
-                    </div>
-                    {!sess.billGenerated && <p className="text-xs text-slate-400 pt-1">* {data.hotel.taxPercent}% GST included in estimate</p>}
-                  </div>
 
                   <div className="card">
                     <div className="flex items-center justify-between mb-2">
@@ -1046,26 +1125,57 @@ function ItemModal({ item, t, name, onClose, onAdd }) {
 function Thanks({ t, data, thanks, gt, onNew }) {
   const [rating, setRating] = useState(0); const [comment, setComment] = useState(''); const [sent, setSent] = useState(false);
   const submit = async () => { try { await api('/api/guest/feedback', { method: 'POST', token: gt, body: { sessionId: thanks.sessionId, rating, comment: comment || undefined } }); setSent(true); } catch { setSent(true); } };
+  const googleUrl = data?.hotel?.googleReviewUrl || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${data?.hotel?.name || ''} ${data?.hotel?.address || ''}`.trim())}`;
+
   return (
     <div className="min-h-screen max-w-xl mx-auto p-6 bg-white text-center flex flex-col items-center justify-center gap-4">
       <div className="w-20 h-20 rounded-full bg-emerald-600 text-white grid place-items-center text-4xl shadow-md">✓</div>
       <h1 className="font-heading text-3xl font-bold">{t.thanks}</h1>
       <p className="text-slate-600">{data.hotel.name} · {money(thanks.total)}</p>
+
       {!sent ? (
-        <div className="card w-full">
-          <p className="font-medium mb-2">{t.rate}</p>
-          <div className="flex justify-center gap-1 mb-3">{[1, 2, 3, 4, 5].map(n => <button key={n} onClick={() => setRating(n)} className={`text-4xl ${n <= rating ? 'text-amber-400' : 'text-slate-300'}`} aria-label={`${n} star`}>★</button>)}</div>
-          <input className="input mb-3" placeholder="Comment (optional)" value={comment} onChange={e => setComment(e.target.value)} />
+        <div className="card w-full space-y-3">
+          <p className="font-medium">{t.rate}</p>
+          <div className="flex justify-center gap-1.5">{[1, 2, 3, 4, 5].map(n => <button key={n} onClick={() => setRating(n)} className={`text-4xl transition ${n <= rating ? 'text-amber-400 scale-110' : 'text-slate-300'}`} aria-label={`${n} star`}>★</button>)}</div>
+          <input className="input" placeholder="Comment (optional)" value={comment} onChange={e => setComment(e.target.value)} />
           <button className="btn btn-primary w-full" disabled={!rating} onClick={submit}>{t.submit}</button>
         </div>
-      ) : <p className="text-emerald-600 font-medium">★ {rating || ''}</p>}
+      ) : (
+        <div className="card w-full space-y-2 border-emerald-200 bg-emerald-50/40">
+          <div className="text-emerald-700 font-semibold">★ Rated {rating}/5 — Thank you for your feedback!</div>
+          {rating >= 4 ? (
+            <div className="pt-2 space-y-2">
+              <p className="text-xs text-slate-600">Loved dining with us? Help others discover <b>{data.hotel.name}</b> on Google!</p>
+              <a
+                href={googleUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="btn w-full bg-white border border-slate-300 text-ink hover:bg-slate-50 shadow-sm"
+              >
+                <span className="text-base">G</span>
+                <span>⭐ Write a Google Review →</span>
+              </a>
+            </div>
+          ) : (
+            <p className="text-xs text-slate-500">Your note has been shared directly with the Hotel Manager so we can serve you better next time.</p>
+          )}
+        </div>
+      )}
+
+      {!sent && (
+        <a href={googleUrl} target="_blank" rel="noreferrer" className="text-xs font-semibold text-brand hover:underline">
+          ⭐ Review {data.hotel.name} on Google Maps →
+        </a>
+      )}
+
       {thanks.billId && (
         <div className="w-full grid gap-2">
           <button className="btn btn-ghost" onClick={() => openFile(`/api/guest/bills/${thanks.billId}/pdf`, { token: gt })}>{t.downloadBill}</button>
           <a className="btn btn-ghost" target="_blank" rel="noreferrer" href={`https://wa.me/?text=${encodeURIComponent(`${data.hotel.name} - Bill ${thanks.billNumber || ''} - ${money(thanks.total)} paid. Thank you!`)}`}>{t.whatsapp}</a>
         </div>
       )}
-      <button className="text-sm text-slate-500 underline mt-2" onClick={onNew}>{t.menu}</button>
+      <button className="text-sm text-slate-500 underline mt-1" onClick={onNew}>{t.menu}</button>
+      <div className="text-[10px] text-slate-400 pt-2">Powered by <b className="text-slate-500">KairoEdge Technologies Pvt Ltd</b></div>
     </div>
   );
 }
