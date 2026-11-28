@@ -5,6 +5,7 @@ import { api, openFile, money, errMsg } from '../api.js';
 import { useAuth, useToast } from '../store.js';
 import { useSocket } from '../socket.js';
 import { Modal, STATE_STYLE, Field, VegDot, floorRank, sortFloors } from '../ui.jsx';
+import { IconBank, IconBell, IconBuilding, IconChart, IconClock, IconLockOpen, IconPrint, IconSwap } from '../Icons.jsx';
 
 function useFloor() {
   const token = useAuth(s => s.accessToken);
@@ -147,59 +148,40 @@ export function Manager() {
           {(perms.manage_tables_qr || perms.view_reports || perms.settings_access || user?.role === 'SUPER_ADMIN') && (
             <div className="flex gap-1.5 overflow-x-auto pb-0.5">
               {(perms.manage_tables_qr || user?.role === 'SUPER_ADMIN') && (
-                <Link to={user?.role === 'SUPER_ADMIN' ? '/super/hotel/tables' : '/tables'} className="btn btn-ghost !min-h-[34px] !py-1 !px-2.5 text-xs whitespace-nowrap">🏢 + Floor / QR</Link>
+                <Link to={user?.role === 'SUPER_ADMIN' ? '/super/hotel/tables' : '/tables'} className="btn btn-ghost !min-h-[34px] !py-1 !px-2.5 text-xs whitespace-nowrap"><IconBuilding className="w-3.5 h-3.5" /> + Floor / QR</Link>
               )}
               {(perms.settings_access || perms.billing_payments || user?.role === 'SUPER_ADMIN') && (
-                <Link to={user?.role === 'SUPER_ADMIN' ? '/super/hotel/bank' : '/bank'} className="btn btn-ghost !min-h-[34px] !py-1 !px-2.5 text-xs whitespace-nowrap">🏦 Bank &amp; UPI</Link>
+                <Link to={user?.role === 'SUPER_ADMIN' ? '/super/hotel/bank' : '/bank'} className="btn btn-ghost !min-h-[34px] !py-1 !px-2.5 text-xs whitespace-nowrap"><IconBank className="w-3.5 h-3.5" /> Bank &amp; UPI</Link>
               )}
               {(perms.view_reports || user?.role === 'SUPER_ADMIN') && (
-                <Link to={user?.role === 'SUPER_ADMIN' ? '/super/hotel/reports' : '/reports'} className="btn btn-ghost !min-h-[34px] !py-1 !px-2.5 text-xs whitespace-nowrap">📊 Reports</Link>
+                <Link to={user?.role === 'SUPER_ADMIN' ? '/super/hotel/reports' : '/reports'} className="btn btn-ghost !min-h-[34px] !py-1 !px-2.5 text-xs whitespace-nowrap"><IconChart className="w-3.5 h-3.5" /> Reports</Link>
               )}
             </div>
           )}
         </div>
 
         {view === 'floor' && <>
-          {/* Mobile compact dropdown filters so tables are visible immediately */}
-          <div className="sm:hidden grid grid-cols-2 gap-2">
-            <select
-              className="input !min-h-[38px] !py-1.5 text-xs font-semibold"
-              value={floor}
-              onChange={e => { setFloor(e.target.value); setArea('ALL'); }}
-            >
-              {floors.map(fl => (
-                <option key={fl} value={fl}>{fl === 'ALL' ? `🏢 All Floors (${tables.length})` : `🏢 ${fl}`}</option>
-              ))}
-            </select>
-            <select
-              className="input !min-h-[38px] !py-1.5 text-xs font-semibold"
-              value={area}
-              onChange={e => setArea(e.target.value)}
-            >
-              {areas.map(a => (
-                <option key={a} value={a}>{a === 'ALL' ? `📍 All Areas (${floorFiltered.length})` : `📍 ${a}`}</option>
-              ))}
-            </select>
-          </div>
-
+          {/* Clean Floor & Area Dropdown Filters (Visible across Mobile, Tablet, Desktop) */}
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="hidden sm:block space-y-1.5">
-              {tables.length > 0 && (
-                <div className="flex gap-1.5 overflow-x-auto pb-0.5">
-                  {floors.map(fl => (
-                    <button key={fl} className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap border ${floor === fl ? 'bg-brand text-white border-brand' : 'bg-white border-slate-200'}`} onClick={() => { setFloor(fl); setArea('ALL'); }}>
-                      {fl === 'ALL' ? `🏢 All Floors (${tables.length})` : `🏢 ${fl}`}
-                    </button>
-                  ))}
-                </div>
-              )}
-              <div className="flex gap-1.5 overflow-x-auto pb-0.5">
-                {areas.map(a => (
-                  <button key={a} className={`px-3 py-1 rounded-full text-xs font-semibold whitespace-nowrap border ${area === a ? 'bg-ink text-white border-ink' : 'bg-white border-slate-200'}`} onClick={() => setArea(a)}>
-                    {a === 'ALL' ? `All Areas (${floorFiltered.length})` : a}
-                  </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                className="input !w-auto !min-h-[36px] !py-1 text-xs font-semibold"
+                value={floor}
+                onChange={e => { setFloor(e.target.value); setArea('ALL'); }}
+              >
+                {floors.map(fl => (
+                  <option key={fl} value={fl}>{fl === 'ALL' ? `All Floors (${tables.length})` : fl}</option>
                 ))}
-              </div>
+              </select>
+              <select
+                className="input !w-auto !min-h-[36px] !py-1 text-xs font-semibold"
+                value={area}
+                onChange={e => setArea(e.target.value)}
+              >
+                {areas.map(a => (
+                  <option key={a} value={a}>{a === 'ALL' ? `All Areas (${floorFiltered.length})` : a}</option>
+                ))}
+              </select>
             </div>
             <div className="flex gap-2 sm:gap-3 text-[11px] sm:text-xs flex-wrap">
               {[
@@ -240,7 +222,7 @@ export function Manager() {
                     <td className="td"><button className="btn btn-ghost !py-1" onClick={() => setOpen(p.tableId)}>Open</button></td>
                   </tr>
                 ))}
-                {!pending.length && <tr><td className="td text-slate-400" colSpan={6}>No pending bills 🎉</td></tr>}
+                {!pending.length && <tr><td className="td text-slate-400 text-center py-6" colSpan={6}>No pending bills right now</td></tr>}
               </tbody>
             </table>
           </div>
@@ -256,7 +238,7 @@ export function Manager() {
                   <tr key={s.id}>
                     <td className="td font-medium">{s.name}</td>
                     <td className="td"><span className="px-2 py-0.5 rounded bg-slate-100 text-xs font-medium">{s.role}</span></td>
-                    <td className="td">{s.is_active ? '🟢 Active' : '⚪ Disabled'}</td>
+                    <td className="td"><span className={`inline-flex items-center gap-1 text-xs font-medium ${s.is_active ? 'text-emerald-700' : 'text-slate-400'}`}><i className={`w-1.5 h-1.5 rounded-full ${s.is_active ? 'bg-emerald-500' : 'bg-slate-300'}`} />{s.is_active ? 'Active' : 'Disabled'}</span></td>
                     <td className="td">{s.ordersToday}</td>
                     <td className="td">{s.paymentsToday}</td>
                     <td className="td font-semibold">{money(s.collectedToday)}</td>
@@ -311,7 +293,7 @@ function Tile({ t, onClick }) {
         </span>
       </div>
 
-      {t.openCalls > 0 && <span className="absolute bottom-2.5 right-2.5 text-base">🔔</span>}
+      {t.openCalls > 0 && <span className="absolute bottom-2.5 right-2.5 text-brand"><IconBell className="w-4 h-4" /></span>}
 
       <div className="pt-2">
         {t.sessionId ? (
@@ -319,7 +301,7 @@ function Tile({ t, onClick }) {
         ) : (
           <div className="text-xs opacity-60">Tap to take order</div>
         )}
-        {t.waitingMinutes != null && <div className="text-[11px] font-medium opacity-80">⏱ waiting {t.waitingMinutes}m</div>}
+        {t.waitingMinutes != null && <div className="inline-flex items-center gap-1 text-[11px] font-medium opacity-80"><IconClock className="w-3 h-3" /> waiting {t.waitingMinutes}m</div>}
       </div>
     </button>
   );
@@ -338,15 +320,15 @@ export function Cashier() {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h1 className="font-heading text-xl font-semibold">Billing · pending {money(counters?.pendingAmount)} · today {money(counters?.todaySales)}</h1>
           <div className="flex flex-wrap gap-2">
-            <Link to="/bank" className="btn btn-ghost text-xs">🏦 Bank &amp; UPI</Link>
-            <Link to="/tables" className="btn btn-ghost text-xs">🏢 Floors &amp; Tables</Link>
-            <Link to="/reports" className="btn btn-ghost text-xs">📊 Reports</Link>
+            <Link to="/bank" className="btn btn-ghost text-xs"><IconBank className="w-3.5 h-3.5" /> Bank &amp; UPI</Link>
+            <Link to="/tables" className="btn btn-ghost text-xs"><IconBuilding className="w-3.5 h-3.5" /> Floors &amp; Tables</Link>
+            <Link to="/reports" className="btn btn-ghost text-xs"><IconChart className="w-3.5 h-3.5" /> Reports</Link>
           </div>
         </div>
         {bankInfo && (
           <div className={`rounded-xl border px-3.5 py-2 text-xs flex flex-wrap items-center justify-between gap-2 ${bankInfo.upi_id ? 'bg-emerald-50 border-emerald-200 text-emerald-900' : 'bg-amber-50 border-amber-200 text-amber-900'}`}>
             <div>
-              <b>🏦 Settlement Account:</b>{' '}
+              <b>Settlement Account:</b>{' '}
               {bankInfo.upi_id
                 ? <>UPI <b>{bankInfo.upi_id}</b>{bankInfo.bank_name ? ` · ${bankInfo.bank_name}${bankInfo.bank_account_number ? ` (••••${bankInfo.bank_account_number.slice(-4)})` : ''}` : ''}</>
                 : 'No Hotel UPI ID / Bank configured yet — online bill QR payments need UPI ID.'}
@@ -502,7 +484,7 @@ export function TableDrawer({ tableId, onClose }) {
                       <span className="font-semibold text-ink">Order #{o.id} · {o.source === 'STAFF' ? 'Staff' : 'QR Guest'}</span>
                       <span>{new Date(o.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
                     </div>
-                    {o.notes && <div className="text-xs text-amber-800 bg-amber-50 rounded-lg px-2 py-1">📝 {o.notes}</div>}
+                    {o.notes && <div className="text-xs text-amber-800 bg-amber-50 rounded-lg px-2 py-1">Note: {o.notes}</div>}
                     <div className="divide-y divide-slate-200/60">
                       {o.items.map(i => (
                         <div key={i.id} className={`flex items-center justify-between gap-2 text-xs sm:text-sm py-1.5 ${i.status === 'CANCELLED' ? 'line-through text-slate-400' : ''}`}>
@@ -540,7 +522,7 @@ export function TableDrawer({ tableId, onClose }) {
                 onClick={() => setShowTimeline(s => !s)}
                 className="w-full px-3.5 py-2.5 flex items-center justify-between text-xs font-semibold text-slate-600 hover:bg-slate-50"
               >
-                <span>⏱ Activity Timeline ({d.timeline.length})</span>
+                <span>Activity Timeline ({d.timeline.length})</span>
                 <span>{showTimeline ? '▴' : '▾'}</span>
               </button>
               {showTimeline && (
@@ -573,7 +555,7 @@ export function TableDrawer({ tableId, onClose }) {
                   <Field label="Tip (₹)"><input className="input !min-h-[38px]" inputMode="decimal" placeholder="0" value={tip} onChange={e => setTip(e.target.value)} /></Field>
                 </div>
                 <button className="btn btn-primary w-full" disabled={busy || d.session.status !== 'OPEN' || !pv.subtotal} onClick={() => run(() => P(`/api/staff/tables/${tableId}/bill`, { discount: +disc || 0, tip: +tip || 0 }), 'Bill generated')}>
-                  🧾 Generate Bill
+                  Generate Bill
                 </button>
               </div>
             ) : (
@@ -608,16 +590,16 @@ export function TableDrawer({ tableId, onClose }) {
 
                 {d.hotelBank && (
                   <div className={`rounded-xl px-2.5 py-2 text-[11px] border ${d.hotelBank.upiId ? 'bg-emerald-50/70 border-emerald-200 text-emerald-900' : 'bg-amber-50 border-amber-200 text-amber-900'}`}>
-                    <b>🏦 Settlement Account:</b>{' '}
+                    <b>Settlement Account:</b>{' '}
                     {d.hotelBank.upiId
                       ? <>UPI <b>{d.hotelBank.upiId}</b>{d.hotelBank.bankName ? ` · ${d.hotelBank.bankName} ${d.hotelBank.bankAccountMask || ''}` : ''}</>
-                      : 'Hotel UPI ID not configured yet (Owner → Bank & UPI).'}
+                      : 'Hotel UPI ID not configured yet (Owner -> Bank & UPI).'}
                   </div>
                 )}
 
                 {d.pendingVerifications?.length > 0 && (
                   <div className="rounded-xl bg-blue-50 border border-blue-200 p-2.5 space-y-2">
-                    <div className="text-[11px] font-bold text-blue-900 uppercase tracking-wide">⏳ Guest Claimed UPI Payment</div>
+                    <div className="text-[11px] font-bold text-blue-900 uppercase tracking-wide">Pending Guest UPI Claim</div>
                     {d.pendingVerifications.map(pv => (
                       <div key={pv.id} className="bg-white rounded-lg border border-blue-200/80 p-2 flex items-center justify-between gap-2 text-xs">
                         <div className="min-w-0">
@@ -649,7 +631,7 @@ export function TableDrawer({ tableId, onClose }) {
 
                 <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-3 space-y-2.5">
                   <div className="grid grid-cols-3 gap-1.5">
-                    {[['CASH', '💵 Cash'], ['ONLINE', '📱 UPI'], ['CARD', '💳 Card']].map(([m, label]) => (
+                    {[['CASH', 'Cash'], ['ONLINE', 'UPI'], ['CARD', 'Card']].map(([m, label]) => (
                       <button
                         key={m}
                         type="button"
@@ -672,7 +654,7 @@ export function TableDrawer({ tableId, onClose }) {
                       ✓ Confirm Payment ({money(+amt || 0)})
                     </button>
                     <button className="btn btn-ghost w-full !min-h-[38px] text-xs" disabled={busy} onClick={showQr}>
-                      📱 Show Exact Bill UPI QR ({money(balance)})
+                      Show Exact Bill UPI QR ({money(balance)})
                     </button>
                   </div>
                   {qr && (
@@ -690,9 +672,9 @@ export function TableDrawer({ tableId, onClose }) {
                 </div>
 
                 <div className="grid grid-cols-2 gap-2">
-                  <button className="btn btn-ghost !min-h-[38px] text-xs" onClick={() => openFile(`/api/staff/bills/${bill.id}/pdf`)}>🖨 Print Bill</button>
+                  <button className="btn btn-ghost !min-h-[38px] text-xs" onClick={() => openFile(`/api/staff/bills/${bill.id}/pdf`)}><IconPrint className="w-3.5 h-3.5" /> Print Bill</button>
                   {canMgr ? (
-                    <button className="btn btn-ghost !min-h-[38px] text-xs" onClick={() => setReopenOpen(o => !o)}>🔓 Reopen Bill</button>
+                    <button className="btn btn-ghost !min-h-[38px] text-xs" onClick={() => setReopenOpen(o => !o)}><IconLockOpen className="w-3.5 h-3.5" /> Reopen Bill</button>
                   ) : <div />}
                 </div>
 
@@ -718,7 +700,7 @@ export function TableDrawer({ tableId, onClose }) {
                 <div className={`grid ${canMgr ? 'grid-cols-2' : 'grid-cols-1'} gap-2`}>
                   {canMgr && (
                     <button className="btn btn-ghost !min-h-[38px] text-xs" onClick={() => setSub('transfer')}>
-                      ⇄ Transfer Table
+                      <IconSwap className="w-3.5 h-3.5" /> Transfer Table
                     </button>
                   )}
                   <button
@@ -726,7 +708,7 @@ export function TableDrawer({ tableId, onClose }) {
                     disabled={busy}
                     onClick={() => setReleaseOpen(r => !r)}
                   >
-                    ✕ Clear / Release Table
+                    Clear / Release Table
                   </button>
                 </div>
 

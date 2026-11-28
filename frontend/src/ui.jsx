@@ -16,7 +16,7 @@ export const Toasts = () => {
               : 'bg-slate-900 border-slate-800 text-white'
           }`}
         >
-          <span>{t.kind === 'error' ? '⚠️' : t.kind === 'ok' ? '✓' : 'ℹ️'}</span>
+          <span>{t.kind === 'error' ? '!' : t.kind === 'ok' ? '✓' : 'i'}</span>
           <span>{t.text}</span>
         </div>
       ))}

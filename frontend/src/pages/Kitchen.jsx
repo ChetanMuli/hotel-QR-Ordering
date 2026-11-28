@@ -3,6 +3,7 @@ import { api, openFile, errMsg } from '../api.js';
 import { useAuth, useToast } from '../store.js';
 import { useSocket, beep } from '../socket.js';
 import { mins, Modal } from '../ui.jsx';
+import { IconKitchen, IconWine, IconBell, IconClock, IconPrint, IconDownload } from '../Icons.jsx';
 
 const NEXT = { NEW: ['PREPARING', 'Start'], PREPARING: ['READY', 'Ready'], READY: ['SERVED', 'Served'] };
 const CLR = {
@@ -107,8 +108,9 @@ export default function Kitchen() {
     <div className="p-3 md:p-5 text-ink min-h-screen space-y-4">
       <div className="card flex flex-wrap items-center gap-2 !py-3">
         <div className="mr-auto">
-          <h1 className="font-heading text-xl font-bold text-ink">
-            {station === 'BAR' ? '🍸 Bar KOT Display' : '🍳 Kitchen & Bar KOT'}
+          <h1 className="font-heading text-xl font-bold text-ink inline-flex items-center gap-2">
+            {station === 'BAR' ? <IconWine className="w-5 h-5 text-brand" /> : <IconKitchen className="w-5 h-5 text-brand" />}
+            <span>{station === 'BAR' ? 'Bar KOT Display' : 'Kitchen & Bar KOT'}</span>
           </h1>
           <div className="text-xs text-slate-500">
             {view === 'live' ? `${visibleOrders.length} active ticket(s)` : `${history.length} completed order(s)`}
@@ -126,13 +128,14 @@ export default function Kitchen() {
         <div className="flex gap-1.5">
           {(hotel?.has_bar ? ['', 'KITCHEN', 'BAR'] : ['', 'KITCHEN']).map(s => (
             <button key={s} onClick={() => setStation(s)} className={`btn !min-h-[38px] !py-1.5 !px-3 text-xs ${station === s ? 'btn-primary' : 'btn-ghost'}`}>
-              {s === 'BAR' ? '🍸 Bar' : s === 'KITCHEN' ? '🍳 Kitchen' : 'All'}
+              {s === 'BAR' ? 'Bar' : s === 'KITCHEN' ? 'Kitchen' : 'All Stations'}
             </button>
           ))}
         </div>
 
         <button className={`btn !min-h-[38px] !py-1.5 !px-3 text-xs ${sound ? 'btn-green' : 'btn-ghost'}`} onClick={() => { setSound(s => !s); beep(1); }}>
-          {sound ? '🔔 Sound On' : '🔕 Enable Sound'}
+          <IconBell className="w-3.5 h-3.5" />
+          <span>{sound ? 'Sound On' : 'Enable Sound'}</span>
         </button>
         {!isReadOnly && (
           <button className="btn btn-ghost !min-h-[38px] !py-1.5 !px-3 text-xs" onClick={openStock}>Out of Stock</button>
@@ -141,7 +144,7 @@ export default function Kitchen() {
 
       {isReadOnly && (
         <div className="rounded-2xl bg-amber-50 border border-amber-200 px-4 py-2.5 text-xs font-medium text-amber-900 flex flex-wrap items-center justify-between gap-2">
-          <span>👀 <b>Manager View-Only Mode:</b> You can monitor live kitchen/bar preparation status and generate history reports. Kitchen/Bar staff updates dish status.</span>
+          <span><b>Manager View-Only Mode:</b> You can monitor live kitchen/bar preparation status and generate history reports. Kitchen/Bar staff updates dish status.</span>
         </div>
       )}
 
@@ -149,9 +152,9 @@ export default function Kitchen() {
         <>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap gap-2 text-xs font-semibold">
-              <span className="px-3 py-1.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200">● New: {counts.NEW}</span>
-              <span className="px-3 py-1.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200">● Preparing: {counts.PREPARING}</span>
-              <span className="px-3 py-1.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">● Ready: {counts.READY}</span>
+              <span className="px-3 py-1.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200">New: {counts.NEW}</span>
+              <span className="px-3 py-1.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200">Preparing: {counts.PREPARING}</span>
+              <span className="px-3 py-1.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">Ready: {counts.READY}</span>
             </div>
             <input
               className="input !w-56 !min-h-[38px] !py-1.5 text-xs"
@@ -163,7 +166,7 @@ export default function Kitchen() {
 
           {!visibleOrders.length && (
             <div className="card text-center py-16 space-y-2">
-              <div className="text-4xl">👨‍🍳</div>
+              <IconKitchen className="w-10 h-10 text-slate-300 mx-auto" />
               <div className="font-heading font-semibold text-base text-ink">No Pending Kitchen Orders</div>
               <p className="text-xs text-slate-500">New table orders will pop in automatically with live status updates.</p>
             </div>
@@ -183,8 +186,9 @@ export default function Kitchen() {
                           Order #{o.orderId}{o.tableFloor ? ` · ${o.tableFloor}` : ''}{o.tableArea ? ` · ${o.tableArea}` : ''}
                         </div>
                       </div>
-                      <div className={`px-2.5 py-1 rounded-lg text-xs font-bold ${mins(o.createdAt) > 15 ? 'bg-red-50 text-red-600 border border-red-200' : mins(o.createdAt) > 10 ? 'bg-amber-50 text-amber-700 border border-amber-200' : 'bg-slate-100 text-slate-700'}`}>
-                        ⏱ {mins(o.createdAt)} min
+                      <div className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold ${mins(o.createdAt) > 15 ? 'bg-red-50 text-red-600 border border-red-200' : mins(o.createdAt) > 10 ? 'bg-amber-50 text-amber-700 border border-amber-200' : 'bg-slate-100 text-slate-700'}`}>
+                        <IconClock className="w-3.5 h-3.5" />
+                        <span>{mins(o.createdAt)} min</span>
                       </div>
                     </div>
 
@@ -198,7 +202,7 @@ export default function Kitchen() {
                       </div>
                     </div>
 
-                    {o.notes && <div className="rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-medium px-3 py-2 mb-2.5">📝 {o.notes}</div>}
+                    {o.notes && <div className="rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-medium px-3 py-2 mb-2.5">Note: {o.notes}</div>}
                     <div className="space-y-2">
                       {o.items.map(i => (
                         <div key={i.id} className={`rounded-xl border border-slate-200/80 border-l-4 p-3 ${CLR[i.status]}`}>
@@ -209,7 +213,7 @@ export default function Kitchen() {
                               </div>
                               {i.options.length > 0 && <div className="text-slate-500 text-xs">{i.options.map(x => x.name).join(', ')}</div>}
                               {i.notes && <div className="text-amber-700 text-xs mt-0.5">“{i.notes}”</div>}
-                              <span className="inline-block text-[10px] font-semibold uppercase tracking-wide text-slate-400 mt-1">{i.station === 'BAR' ? '🍸 Bar' : '🍳 Kitchen'}</span>
+                              <span className="inline-block text-[10px] font-semibold uppercase tracking-wide text-slate-400 mt-1">{i.station === 'BAR' ? 'Bar' : 'Kitchen'}</span>
                             </div>
                             {isReadOnly ? (
                               <span className={`px-2.5 py-1 rounded-full text-[11px] font-semibold shrink-0 ${STATUS_PILL[i.status] || 'bg-slate-100'}`}>
@@ -237,7 +241,10 @@ export default function Kitchen() {
                         <button className="btn btn-green flex-1 !min-h-[36px] text-xs" onClick={() => setAll(o, 'READY')}>All Ready</button>
                       </>
                     )}
-                    <button className={`btn btn-ghost !min-h-[36px] !px-3 text-xs ${isReadOnly ? 'w-full' : ''}`} onClick={() => { setKot(o); setTimeout(() => window.print(), 150); }}>🖨 Print KOT</button>
+                    <button className={`btn btn-ghost !min-h-[36px] !px-3 text-xs ${isReadOnly ? 'w-full' : ''}`} onClick={() => { setKot(o); setTimeout(() => window.print(), 150); }}>
+                      <IconPrint className="w-3.5 h-3.5" />
+                      <span>Print KOT</span>
+                    </button>
                   </div>
                 </div>
               );
@@ -255,9 +262,9 @@ export default function Kitchen() {
                 <p className="text-xs text-slate-500">Filter by timeframe or station and export Kitchen/Bar order history as CSV, Excel, or PDF.</p>
               </div>
               <div className="flex flex-wrap gap-2">
-                <button className="btn btn-ghost !min-h-[36px] !py-1.5 text-xs" onClick={() => openFile('/api/staff/kitchen/report.csv' + historyQs, { download: 'kitchen-report.csv' })}>⬇ CSV</button>
-                <button className="btn btn-ghost !min-h-[36px] !py-1.5 text-xs" onClick={() => openFile('/api/staff/kitchen/report.xlsx' + historyQs, { download: 'kitchen-report.xlsx' })}>⬇ Excel (.xlsx)</button>
-                <button className="btn btn-primary !min-h-[36px] !py-1.5 text-xs" onClick={() => openFile('/api/staff/kitchen/report.pdf' + historyQs)}>🖨 PDF Report</button>
+                <button className="btn btn-ghost !min-h-[36px] !py-1.5 text-xs" onClick={() => openFile('/api/staff/kitchen/report.csv' + historyQs, { download: 'kitchen-report.csv' })}><IconDownload className="w-3.5 h-3.5" /> CSV</button>
+                <button className="btn btn-ghost !min-h-[36px] !py-1.5 text-xs" onClick={() => openFile('/api/staff/kitchen/report.xlsx' + historyQs, { download: 'kitchen-report.xlsx' })}><IconDownload className="w-3.5 h-3.5" /> Excel (.xlsx)</button>
+                <button className="btn btn-primary !min-h-[36px] !py-1.5 text-xs" onClick={() => openFile('/api/staff/kitchen/report.pdf' + historyQs)}><IconPrint className="w-3.5 h-3.5" /> PDF Report</button>
               </div>
             </div>
 

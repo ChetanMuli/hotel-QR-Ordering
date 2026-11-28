@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { api, errMsg } from '../api.js';
 import { useAuth } from '../store.js';
 import { Field } from '../ui.jsx';
+import { IconUtensils, IconWine } from '../Icons.jsx';
 
 const PIN_MAP = { 'demo-hotel': '1234', 'sahyadri-bar': '2222', 'royal-spice': '3333', 'coastal-bay': '4444' };
 
@@ -51,8 +52,8 @@ export default function Login({ home }) {
       <div className="w-full max-w-5xl grid md:grid-cols-12 gap-6 items-start relative z-10">
         <form onSubmit={submit} className="md:col-span-5 card !p-6 shadow-card">
           <div className="text-center mb-5">
-            <div className="mx-auto w-14 h-14 rounded-2xl bg-gradient-to-br from-orange-500 to-orange-600 grid place-items-center text-white text-2xl font-bold mb-3 shadow-sm">
-              🍽️
+            <div className="mx-auto w-14 h-14 rounded-2xl bg-gradient-to-br from-orange-500 to-orange-600 grid place-items-center text-white mb-3 shadow-sm">
+              <IconUtensils className="w-7 h-7" />
             </div>
             <h1 className="font-heading text-xl font-bold text-ink">Hotel QR Ordering &amp; POS</h1>
             <p className="text-xs text-slate-500 mt-1">Staff, Kitchen, Cashier &amp; SaaS Admin Portal</p>
@@ -104,9 +105,10 @@ export default function Login({ home }) {
                     key={h.id}
                     type="button"
                     onClick={() => setSelectedSlug(h.slug)}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap border transition ${selectedSlug === h.slug ? 'bg-orange-50 text-brand border-brand' : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'}`}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap border transition ${selectedSlug === h.slug ? 'bg-orange-50 text-brand border-brand' : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'}`}
                   >
-                    {h.has_bar ? '🍸 ' : '🍽️ '}{h.name}
+                    {h.has_bar ? <IconWine className="w-3.5 h-3.5" /> : <IconUtensils className="w-3.5 h-3.5" />}
+                    <span>{h.name}</span>
                   </button>
                 ))}
               </div>

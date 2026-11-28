@@ -4,6 +4,7 @@ import { useAuth, useToast } from './store.js';
 import { api } from './api.js';
 import { useSocket, beep } from './socket.js';
 import { Modal, Toasts } from './ui.jsx';
+import { IconFloor, IconCard, IconKitchen, IconQr, IconUtensils, IconUsers, IconChart, IconBank, IconSettings, IconBuilding, IconLayers, IconLogout, IconMenu, IconBell } from './Icons.jsx';
 import Login from './pages/Login.jsx';
 import Customer from './pages/Customer.jsx';
 import Kitchen from './pages/Kitchen.jsx';
@@ -18,42 +19,31 @@ function navLinksFor(user) {
   const p = user.permissions || {};
   const isOwner = user.role === 'OWNER';
   const links = [];
-  if (isOwner || p.floor_view || p.take_orders) links.push(['/manager', user.role === 'WAITER' ? '🗺️ Tables & Orders' : '🗺️ Floor & Control']);
-  if (isOwner || p.billing_payments) links.push(['/cashier', '💳 Billing Counter']);
-  if (isOwner || p.kitchen_access) links.push(['/kitchen', '🍳 Kitchen & Bar']);
-  if (isOwner || p.manage_tables_qr) links.push(['/tables', '📱 Tables & QR']);
-  if (isOwner || p.manage_menu) links.push(['/menu', '🍽️ Menu & Import']);
-  if (isOwner || p.manage_staff) links.push(['/staff', '👥 Staff & Roles']);
-  if (isOwner || p.view_reports) links.push(['/reports', '📊 Reports & Export']);
-  if (isOwner || p.settings_access || p.billing_payments) links.push(['/bank', '🏦 Bank & UPI']);
-  if (isOwner || p.settings_access) links.push(['/settings', '⚙️ Hotel Settings']);
+  if (isOwner || p.floor_view || p.take_orders) links.push(['/manager', user.role === 'WAITER' ? 'Tables & Orders' : 'Floor & Control', IconFloor]);
+  if (isOwner || p.billing_payments) links.push(['/cashier', 'Billing Counter', IconCard]);
+  if (isOwner || p.kitchen_access) links.push(['/kitchen', 'Kitchen & Bar', IconKitchen]);
+  if (isOwner || p.manage_tables_qr) links.push(['/tables', 'Tables & QR', IconQr]);
+  if (isOwner || p.manage_menu) links.push(['/menu', 'Menu & Import', IconUtensils]);
+  if (isOwner || p.manage_staff) links.push(['/staff', 'Staff & Roles', IconUsers]);
+  if (isOwner || p.view_reports) links.push(['/reports', 'Reports & Export', IconChart]);
+  if (isOwner || p.settings_access || p.billing_payments) links.push(['/bank', 'Bank & UPI', IconBank]);
+  if (isOwner || p.settings_access) links.push(['/settings', 'Hotel Settings', IconSettings]);
   return links;
 }
 
 const SUPER_LINKS = [
-  ['/super', '📊 Platform Overview'],
-  ['/super/hotels', '🏨 Hotels & Subscriptions'],
-  ['/super/plans', '💎 Plans & Pricing'],
-  ['/super/payments', '💰 Subscription Payments'],
-];
-
-const SUPER_HOTEL_LINKS = [
-  ['/super/hotel/floor', '🗺️ Floor & Billing'],
-  ['/super/hotel/tables', '📱 Floors, Tables & QR'],
-  ['/super/hotel/menu', '🍽️ Menu & Import'],
-  ['/super/hotel/bank', '🏦 Bank & UPI'],
-  ['/super/hotel/staff', '👥 Staff & Permissions'],
-  ['/super/hotel/reports', '📊 Reports & Export'],
-  ['/super/hotel/settings', '⚙️ Hotel Settings'],
+  ['/super', 'Platform Overview', IconChart],
+  ['/super/hotels', 'Hotels Directory', IconBuilding],
+  ['/super/plans', 'Plans & Pricing', IconLayers],
+  ['/super/payments', 'Subscription Ledger', IconBank],
 ];
 
 function StaffLayout() {
-  const { user, accessToken, hotel, subscription, blocked, logout, setSession, superHotelId, setSuperHotelId } = useAuth();
+  const { user, accessToken, hotel, subscription, blocked, logout, setSession } = useAuth();
   const push = useToast(s => s.push);
   const nav = useNavigate();
   const loc = useLocation();
   const [calls, setCalls] = useState([]);
-  const [superHotels, setSuperHotels] = useState([]);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [confirmLogout, setConfirmLogout] = useState(false);
 
@@ -62,15 +52,6 @@ function StaffLayout() {
   useEffect(() => {
     if (user && accessToken) api('/api/auth/me').then(p => setSession({ ...p })).catch(() => {});
   }, [user?.id, accessToken]);
-
-  useEffect(() => {
-    if (user?.role === 'SUPER_ADMIN' && accessToken) {
-      const fetchHotels = () => api('/api/admin/hotels').then(setSuperHotels).catch(() => {});
-      fetchHotels();
-      window.addEventListener('hotelqr:hotels-changed', fetchHotels);
-      return () => window.removeEventListener('hotelqr:hotels-changed', fetchHotels);
-    }
-  }, [user?.role, accessToken, loc.pathname]);
 
   const loadCalls = useCallback(() => {
     if (!user || !accessToken || user.role === 'SUPER_ADMIN') return;
@@ -87,13 +68,13 @@ function StaffLayout() {
     if (ev === 'waiter.called') {
       beep(2);
       const msg = p.type === 'CASH'
-        ? `Table ${p.tableNumber}: CASH payment requested!`
+        ? `Table ${p.tableNumber}: CASH payment requested`
         : p.type === 'UPI'
-        ? `Table ${p.tableNumber}: Guest paid via UPI${p.reference ? ` (Ref: ${p.reference})` : ''} — verify!`
+        ? `Table ${p.tableNumber}: Guest paid via UPI${p.reference ? ` (Ref: ${p.reference})` : ''} — verify`
         : p.type === 'BILL'
         ? `Table ${p.tableNumber}: Bill requested`
         : `Table ${p.tableNumber}: Waiter called`;
-      push(`🔔 ${msg}`, 'info');
+      push(msg, 'info');
       loadCalls();
     }
     if (ev === 'table.state_changed' || ev === 'session.closed') loadCalls();
@@ -104,65 +85,39 @@ function StaffLayout() {
   const isSuper = user.role === 'SUPER_ADMIN';
   const brandHex = (!hotel?.brand_color || hotel.brand_color.toUpperCase() === '#EA580C') ? '#F97316' : hotel.brand_color;
   const mobileQuickLinks = isSuper
-    ? [['/super', 'Overview', '📊'], ['/super/hotels', 'Hotels', '🏨'], ['/super/plans', 'Plans', '💎']]
-    : links.slice(0, 3).map(([to, label]) => {
-        const [icon, ...rest] = label.split(' ');
-        const short = rest[0] === 'Floor' ? 'Floor' : rest[0] === 'Billing' ? 'Billing' : rest[0] === 'Kitchen' ? 'Kitchen' : rest[0] === 'Tables' ? 'Tables' : rest.join(' ');
-        return [to, short, icon];
+    ? [['/super', 'Overview', IconChart], ['/super/hotels', 'Hotels', IconBuilding], ['/super/plans', 'Plans', IconLayers]]
+    : links.slice(0, 3).map(([to, label, Icon]) => {
+        const short = label.startsWith('Floor') ? 'Floor' : label.startsWith('Billing') ? 'Billing' : label.startsWith('Kitchen') ? 'Kitchen' : label.startsWith('Tables') ? 'Tables' : label.split(' ')[0];
+        return [to, short, Icon];
       });
 
   const renderSidebarLinks = (onPick) => (
     <>
       {!isSuper ? (
-        links.map(([to, label]) => (
+        links.map(([to, label, Icon]) => (
           <NavLink
             key={to}
             to={to}
             onClick={onPick}
-            className={({ isActive }) => `px-3 py-2.5 rounded-xl text-sm whitespace-nowrap transition ${isActive ? 'bg-orange-50 text-brand font-semibold border border-orange-200/80' : 'text-slate-600 font-medium hover:bg-slate-50 hover:text-ink border border-transparent'}`}
+            className={({ isActive }) => `flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm whitespace-nowrap transition ${isActive ? 'bg-orange-50 text-brand font-semibold border border-orange-200/80' : 'text-slate-600 font-medium hover:bg-slate-50 hover:text-ink border border-transparent'}`}
           >
-            {label}
+            <Icon className="w-4 h-4" />
+            <span>{label}</span>
           </NavLink>
         ))
       ) : (
         <>
-          <div className="px-2.5 pt-1 pb-1 text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Platform</div>
-          {SUPER_LINKS.map(([to, label]) => (
+          <div className="px-2.5 pt-1 pb-1.5 text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Platform Control</div>
+          {SUPER_LINKS.map(([to, label, Icon]) => (
             <NavLink
               key={to}
               to={to}
               end={to === '/super'}
               onClick={onPick}
-              className={({ isActive }) => `px-3 py-2 rounded-xl text-sm whitespace-nowrap transition ${isActive ? 'bg-orange-50 text-brand font-semibold border border-orange-200/80' : 'text-slate-600 font-medium hover:bg-slate-50 hover:text-ink border border-transparent'}`}
+              className={({ isActive }) => `flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm whitespace-nowrap transition ${isActive ? 'bg-orange-50 text-brand font-semibold border border-orange-200/80' : 'text-slate-600 font-medium hover:bg-slate-50 hover:text-ink border border-transparent'}`}
             >
-              {label}
-            </NavLink>
-          ))}
-
-          <div className="px-2.5 pt-3 pb-1 text-[10px] uppercase tracking-wider text-slate-400 font-semibold border-t border-slate-100 mt-2">Manage Hotel</div>
-          <div className="px-1 mb-1">
-            <select
-              className="w-full rounded-xl bg-slate-50 border border-slate-200 text-xs text-ink font-medium px-2.5 py-2 focus:outline-none focus:border-brand"
-              value={superHotelId || ''}
-              onChange={e => {
-                const id = e.target.value ? +e.target.value : null;
-                setSuperHotelId(id);
-                nav(id ? '/super/hotel/floor' : '/super/hotels');
-                onPick?.();
-              }}
-            >
-              <option value="">-- Choose a hotel --</option>
-              {superHotels.map(h => <option key={h.id} value={h.id}>{h.name}</option>)}
-            </select>
-          </div>
-          {superHotelId && SUPER_HOTEL_LINKS.map(([to, label]) => (
-            <NavLink
-              key={to}
-              to={to}
-              onClick={onPick}
-              className={({ isActive }) => `px-3 py-2 rounded-xl text-sm whitespace-nowrap transition ${isActive ? 'bg-orange-50 text-brand font-semibold border border-orange-200/80' : 'text-slate-600 font-medium hover:bg-slate-50 hover:text-ink border border-transparent'}`}
-            >
-              {label}
+              <Icon className="w-4 h-4" />
+              <span>{label}</span>
             </NavLink>
           ))}
         </>
@@ -179,16 +134,17 @@ function StaffLayout() {
             {isSuper ? 'SA' : (hotel?.name?.[0] || 'H')}
           </div>
           <div className="min-w-0">
-            <div className="font-heading font-semibold text-sm leading-tight truncate text-ink">{isSuper ? 'SaaS Super Admin' : (hotel?.name || 'Hotel QR')}</div>
+            <div className="font-heading font-semibold text-sm leading-tight truncate text-ink">{isSuper ? 'KairoEdge Super Admin' : (hotel?.name || 'Hotel QR')}</div>
             <div className="text-[11px] text-slate-500 truncate">{user.name} · {user.role}</div>
           </div>
         </div>
         <button
           type="button"
           onClick={() => setMobileNavOpen(true)}
-          className="px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-ink hover:bg-slate-50 shrink-0"
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-ink hover:bg-slate-50 shrink-0"
         >
-          ☰ Menu
+          <IconMenu className="w-4 h-4" />
+          <span>Menu</span>
         </button>
       </header>
 
@@ -199,15 +155,16 @@ function StaffLayout() {
             {isSuper ? 'SA' : (hotel?.name?.[0] || 'H')}
           </div>
           <div className="min-w-0">
-            <div className="font-heading font-semibold text-sm leading-tight truncate text-ink">{isSuper ? 'SaaS Super Admin' : (hotel?.name || 'Hotel QR')}</div>
+            <div className="font-heading font-semibold text-sm leading-tight truncate text-ink">{isSuper ? 'KairoEdge SaaS' : (hotel?.name || 'Hotel QR')}</div>
             <div className="text-[11px] text-slate-500 truncate mt-0.5">{user.name} · {user.role}</div>
           </div>
         </div>
 
         {renderSidebarLinks()}
 
-        <button className="mt-auto px-3 py-2 rounded-xl text-sm text-left font-medium text-slate-500 hover:bg-red-50 hover:text-red-600 transition" onClick={() => setConfirmLogout(true)}>
-          ↩ Logout
+        <button className="mt-auto flex items-center gap-2 px-3 py-2.5 rounded-xl text-sm text-left font-medium text-slate-500 hover:bg-red-50 hover:text-red-600 transition" onClick={() => setConfirmLogout(true)}>
+          <IconLogout className="w-4 h-4" />
+          <span>Logout</span>
         </button>
       </aside>
 
@@ -224,10 +181,11 @@ function StaffLayout() {
             </div>
             {renderSidebarLinks(() => setMobileNavOpen(false))}
             <button
-              className="mt-auto pt-3 border-t border-slate-100 px-3 py-2.5 rounded-xl text-sm text-left font-semibold text-red-600 hover:bg-red-50"
+              className="mt-auto pt-3 border-t border-slate-100 flex items-center gap-2 px-3 py-2.5 rounded-xl text-sm text-left font-semibold text-red-600 hover:bg-red-50"
               onClick={() => { setMobileNavOpen(false); setConfirmLogout(true); }}
             >
-              ↩ Logout
+              <IconLogout className="w-4 h-4" />
+              <span>Logout</span>
             </button>
           </div>
         </div>
@@ -236,7 +194,10 @@ function StaffLayout() {
       <main className="flex-1 min-w-0 pb-24 lg:pb-6">
         {calls.length > 0 && (
           <div className="bg-amber-50/90 border-b border-amber-200 px-3 md:px-5 py-2 flex flex-wrap items-center gap-2 print:hidden">
-            <span className="text-xs font-bold text-amber-900 uppercase tracking-wide">🔔 Live Alerts ({calls.length})</span>
+            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-900 uppercase tracking-wide">
+              <IconBell className="w-3.5 h-3.5" />
+              Live Alerts ({calls.length})
+            </span>
             <div className="flex flex-wrap gap-1.5">
               {calls.map(c => (
                 <button
@@ -244,7 +205,7 @@ function StaffLayout() {
                   onClick={async () => { await api(`/api/staff/waiter-calls/${c.id}/resolve`, { method: 'POST' }); loadCalls(); }}
                   className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition shadow-sm ${c.type === 'CASH' ? 'bg-emerald-600 text-white' : c.type === 'UPI' ? 'bg-blue-600 text-white' : c.type === 'BILL' ? 'bg-red-600 text-white' : 'bg-white border border-amber-300 text-ink'}`}
                 >
-                  T{c.tableNumber}{c.tableArea ? ` (${c.tableArea})` : ''} · {c.type === 'CASH' ? '💵 Cash Pay' : c.type === 'UPI' ? '📱 UPI Paid (Verify)' : c.type === 'BILL' ? '🧾 Bill' : '🙋 Waiter'} ✓
+                  T{c.tableNumber}{c.tableArea ? ` (${c.tableArea})` : ''} · {c.type === 'CASH' ? 'Cash Pay' : c.type === 'UPI' ? 'UPI Paid (Verify)' : c.type === 'BILL' ? 'Bill Req' : 'Waiter Call'} · Done
                 </button>
               ))}
             </div>
@@ -262,14 +223,14 @@ function StaffLayout() {
 
       {/* Mobile & Tablet Fixed Bottom Quick Nav */}
       <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-30 bg-white border-t border-slate-200 grid grid-cols-4 px-1.5 md:px-6 py-2.5 pb-[calc(0.6rem+env(safe-area-inset-bottom))] shadow-[0_-2px_10px_rgba(15,23,42,0.04)] print:hidden">
-        {mobileQuickLinks.map(([to, short, icon]) => (
+        {mobileQuickLinks.map(([to, short, Icon]) => (
           <NavLink
             key={to}
             to={to}
             end={to === '/super'}
             className={({ isActive }) => `flex flex-col items-center justify-center gap-1 py-0.5 text-xs transition ${isActive ? 'text-brand font-semibold' : 'text-slate-500 font-medium'}`}
           >
-            <span className="text-lg leading-none">{icon}</span>
+            <Icon className="w-5 h-5" />
             <span className="truncate max-w-full">{short}</span>
           </NavLink>
         ))}
@@ -278,7 +239,7 @@ function StaffLayout() {
           onClick={() => setMobileNavOpen(true)}
           className="flex flex-col items-center justify-center gap-1 py-0.5 text-xs text-slate-500 font-medium"
         >
-          <span className="text-lg leading-none">☰</span>
+          <IconMenu className="w-5 h-5" />
           <span>More</span>
         </button>
       </nav>

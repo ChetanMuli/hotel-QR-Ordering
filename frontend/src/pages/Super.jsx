@@ -5,23 +5,24 @@ import { useAuth, useToast } from '../store.js';
 import { Modal, Field } from '../ui.jsx';
 import { MenuAdmin, TablesAdmin, StaffAdmin, BankAdmin, SettingsAdmin, Reports } from './Owner.jsx';
 import { Manager } from './Floor.jsx';
+import { IconBank, IconBuilding, IconChart, IconCheck, IconFloor, IconLayers, IconQr, IconSettings, IconUsers, IconUtensils } from '../Icons.jsx';
 
 const toast = (m, k = 'ok') => useToast.getState().push(m, k);
 const STATUS_CLR = {
-  ACTIVE: 'bg-green-100 text-green-700',
-  GRACE: 'bg-amber-100 text-amber-700',
-  EXPIRED: 'bg-red-100 text-red-700',
-  SUSPENDED: 'bg-slate-200 text-slate-700',
+  ACTIVE: 'bg-emerald-50 text-emerald-700 border border-emerald-200',
+  GRACE: 'bg-amber-50 text-amber-700 border border-amber-200',
+  EXPIRED: 'bg-red-50 text-red-700 border border-red-200',
+  SUSPENDED: 'bg-slate-100 text-slate-600 border border-slate-200',
 };
 
 const WORKSPACE_TABS = [
-  ['hotel-floor', '/super/hotel/floor', '🗺️ Floor & Billing'],
-  ['hotel-tables', '/super/hotel/tables', '📱 Floors, Tables & QR'],
-  ['hotel-menu', '/super/hotel/menu', '🍽️ Menu & Import'],
-  ['hotel-bank', '/super/hotel/bank', '🏦 Bank & UPI'],
-  ['hotel-staff', '/super/hotel/staff', '👥 Staff & Roles'],
-  ['hotel-reports', '/super/hotel/reports', '📊 Reports'],
-  ['hotel-settings', '/super/hotel/settings', '⚙️ Settings'],
+  ['hotel-floor', '/super/hotel/floor', 'Floor & Billing', IconFloor],
+  ['hotel-tables', '/super/hotel/tables', 'Floors & QR', IconQr],
+  ['hotel-menu', '/super/hotel/menu', 'Menu & Import', IconUtensils],
+  ['hotel-bank', '/super/hotel/bank', 'Bank & UPI', IconBank],
+  ['hotel-staff', '/super/hotel/staff', 'Staff & Roles', IconUsers],
+  ['hotel-reports', '/super/hotel/reports', 'Reports', IconChart],
+  ['hotel-settings', '/super/hotel/settings', 'Settings', IconSettings],
 ];
 
 export default function Super({ section = 'overview' }) {
@@ -30,20 +31,34 @@ export default function Super({ section = 'overview' }) {
   const [plans, setPlans] = useState([]);
   const [pays, setPays] = useState([]);
   const [create, setCreate] = useState(null);
+  const [subModal, setSubModal] = useState(null); // manage subscription modal
+  const [payModal, setPayModal] = useState(null); // record manual payment modal
   const [planEdit, setPlanEdit] = useState(null);
+
+  // Filters & sorting across Hotels and Payments
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [planFilter, setPlanFilter] = useState('ALL');
-  const [hotelView, setHotelView] = useState('cards'); // cards | table
+  const [upiFilter, setUpiFilter] = useState('ALL');
+  const [sortBy, setSortBy] = useState('newest');
+  const [hotelView, setHotelView] = useState('cards');
+
+  const [payHotelFilter, setPayHotelFilter] = useState('ALL');
+  const [paySearch, setPaySearch] = useState('');
+
   const superHotelId = useAuth(s => s.superHotelId);
   const setSuperHotelId = useAuth(s => s.setSuperHotelId);
   const nav = useNavigate();
 
   const load = useCallback(async () => {
     try {
-      const [s, h, p, pp] = await Promise.all([api('/api/admin/stats'), api('/api/admin/hotels'), api('/api/admin/plans'), api('/api/admin/payments')]);
+      const [s, h, p, pp] = await Promise.all([
+        api('/api/admin/stats'),
+        api('/api/admin/hotels'),
+        api('/api/admin/plans'),
+        api('/api/admin/payments'),
+      ]);
       setStats(s); setHotels(h); setPlans(p); setPays(pp);
-      window.dispatchEvent(new Event('hotelqr:hotels-changed'));
     } catch (e) { toast(errMsg(e), 'error'); }
   }, []);
 
@@ -55,79 +70,124 @@ export default function Super({ section = 'overview' }) {
     nav(target);
   };
 
-  const sub = async (id, body, ok) => {
-    try { await api(`/api/admin/hotels/${id}/subscription`, { method: 'POST', body }); toast(ok); load(); }
-    catch (e) { toast(errMsg(e), 'error'); }
+  const subAction = async (id, body, ok) => {
+    try {
+      await api(`/api/admin/hotels/${id}/subscription`, { method: 'POST', body });
+      toast(ok);
+      load();
+    } catch (e) { toast(errMsg(e), 'error'); }
   };
 
-  const expiringSoonCount = useMemo(() => hotels.filter(h => h.effectiveStatus === 'ACTIVE' && h.daysLeft >= 0 && h.daysLeft <= 14).length, [hotels]);
-  const issueCount = useMemo(() => hotels.filter(h => ['GRACE', 'EXPIRED', 'SUSPENDED'].includes(h.effectiveStatus)).length, [hotels]);
+  const expiringSoonList = useMemo(() => hotels.filter(h => h.effectiveStatus === 'ACTIVE' && h.daysLeft >= 0 && h.daysLeft <= 14), [hotels]);
+  const attentionList = useMemo(() => hotels.filter(h => ['GRACE', 'EXPIRED', 'SUSPENDED'].includes(h.effectiveStatus) || !h.upi_id || (h.effectiveStatus === 'ACTIVE' && h.daysLeft <= 14)), [hotels]);
 
-  const filteredHotels = useMemo(() => hotels.filter(h => {
-    const q = search.trim().toLowerCase();
-    if (q && !h.name.toLowerCase().includes(q) && !h.slug.toLowerCase().includes(q) && !(h.upi_id || '').toLowerCase().includes(q)) return false;
-    if (planFilter !== 'ALL' && String(h.plan_id) !== planFilter) return false;
-    if (statusFilter === 'EXPIRING_SOON') return h.effectiveStatus === 'ACTIVE' && h.daysLeft <= 14;
-    if (statusFilter !== 'ALL' && h.effectiveStatus !== statusFilter) return false;
+  const filteredHotels = useMemo(() => {
+    const list = hotels.filter(h => {
+      const q = search.trim().toLowerCase();
+      if (q && !h.name.toLowerCase().includes(q) && !h.slug.toLowerCase().includes(q) && !(h.upi_id || '').toLowerCase().includes(q)) return false;
+      if (planFilter !== 'ALL' && String(h.plan_id) !== planFilter) return false;
+      if (upiFilter === 'LINKED' && !h.upi_id) return false;
+      if (upiFilter === 'MISSING' && h.upi_id) return false;
+      if (statusFilter === 'EXPIRING_SOON') return h.effectiveStatus === 'ACTIVE' && h.daysLeft <= 14;
+      if (statusFilter !== 'ALL' && h.effectiveStatus !== statusFilter) return false;
+      return true;
+    });
+    if (sortBy === 'revenue') list.sort((a, b) => Number(b.revenue || 0) - Number(a.revenue || 0));
+    else if (sortBy === 'expiry') list.sort((a, b) => (a.daysLeft ?? 9999) - (b.daysLeft ?? 9999));
+    else if (sortBy === 'name') list.sort((a, b) => a.name.localeCompare(b.name));
+    return list;
+  }, [hotels, search, statusFilter, planFilter, upiFilter, sortBy]);
+
+  const filteredPays = useMemo(() => pays.filter(p => {
+    if (payHotelFilter !== 'ALL' && String(p.hotel_id) !== payHotelFilter) return false;
+    if (paySearch.trim()) {
+      const q = paySearch.trim().toLowerCase();
+      if (!String(p.hotel || '').toLowerCase().includes(q) && !String(p.note || '').toLowerCase().includes(q)) return false;
+    }
     return true;
-  }), [hotels, search, statusFilter, planFilter]);
+  }), [pays, payHotelFilter, paySearch]);
 
+  const openOnboard = () => setCreate({
+    name: '', slug: '', plan_id: plans[0]?.id, months: 1,
+    owner_name: '', owner_email: '', owner_password: '',
+    amount_paid: plans[0]?.price_monthly || 0, initial_tables: 5, table_floor: 'Ground Floor', table_area: 'Main Hall',
+    upi_id: '', bank_account_name: '', bank_name: '', bank_account_number: '', bank_ifsc: '',
+    has_bar: true, seed_bar_menu: true, brand_color: '#F97316',
+  });
+
+  // HOTEL COMMAND WORKSPACE VIEW
   if (section.startsWith('hotel-')) {
     if (!managing) {
       return (
         <div className="p-4 md:p-6">
-          <div className="card max-w-lg mx-auto text-center space-y-3 py-8">
-            <div className="text-3xl">🏨</div>
-            <h2 className="font-heading text-lg font-semibold">Select a Hotel to Manage</h2>
-            <p className="text-sm text-slate-500">Pick any hotel below or from the sidebar to manage its Menu, Floors, Tables &amp; QR, Bank &amp; UPI, Staff Permissions, or Reports.</p>
-            {hotels.length > 0 && (
-              <div className="grid sm:grid-cols-2 gap-2 text-left pt-2">
-                {hotels.map(h => (
-                  <button key={h.id} onClick={() => openHotelWorkspace(h, '/super/hotel/floor')} className="p-3 rounded-xl border hover:border-brand bg-slate-50 text-sm">
-                    <div className="font-semibold">{h.name}</div>
+          <div className="card max-w-2xl mx-auto space-y-4 py-7">
+            <div className="text-center space-y-1.5">
+              <IconBuilding className="w-9 h-9 text-brand mx-auto" />
+              <h2 className="font-heading text-lg font-bold text-ink">Select a Hotel Workspace</h2>
+              <p className="text-xs text-slate-500">Pick any hotel below to manage its Floor Map, Tables &amp; QR, Menu, Bank &amp; UPI, Staff Roles, or Reports.</p>
+            </div>
+            <div className="grid sm:grid-cols-2 gap-2.5">
+              {hotels.map(h => (
+                <button key={h.id} onClick={() => openHotelWorkspace(h, '/super/hotel/floor')} className="p-3.5 rounded-xl border border-slate-200 hover:border-brand bg-slate-50/70 text-left transition flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="font-semibold text-sm text-ink truncate">{h.name}</div>
                     <div className="text-xs text-slate-500">/{h.slug} · {h.plan} · {h.tables} tables</div>
-                  </button>
-                ))}
-              </div>
-            )}
-            <button className="btn btn-ghost text-xs" onClick={() => nav('/super/hotels')}>← Back to All Hotels</button>
+                  </div>
+                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold shrink-0 ${STATUS_CLR[h.effectiveStatus] || 'bg-slate-100'}`}>{h.effectiveStatus}</span>
+                </button>
+              ))}
+            </div>
+            <div className="text-center">
+              <button className="btn btn-ghost text-xs" onClick={() => nav('/super/hotels')}>← Back to Hotels Directory</button>
+            </div>
           </div>
         </div>
       );
     }
+
     return (
       <div className="p-3 md:p-5 space-y-4">
-        <div className="card space-y-3 !py-3.5" style={{ borderLeft: `5px solid ${managing.brand_color || '#EA580C'}` }}>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <div className="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Super Admin · Hotel Command Center</div>
-              <div className="flex flex-wrap items-center gap-2 mt-0.5">
-                <h2 className="font-heading font-bold text-xl">{managing.name}</h2>
-                <span className="px-2 py-0.5 rounded bg-orange-50 text-brand text-xs font-semibold">{managing.plan} Plan</span>
-                <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${STATUS_CLR[managing.effectiveStatus] || 'bg-slate-100'}`}>{managing.effectiveStatus}</span>
-                {managing.upi_id && <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 text-xs font-medium">🏦 UPI: {managing.upi_id}</span>}
+        <div className="rounded-2xl bg-slate-900 text-white p-4 shadow-sm space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-start gap-3 min-w-0">
+              <button type="button" onClick={() => { setSuperHotelId(null); nav('/super/hotels'); }} className="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-semibold shrink-0">
+                ← All Hotels
+              </button>
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="font-heading font-bold text-lg truncate">{managing.name}</h2>
+                  <span className="px-2 py-0.5 rounded-md bg-orange-500/20 text-orange-300 text-xs font-semibold">{managing.plan} Plan</span>
+                  <span className="px-2 py-0.5 rounded-full bg-white/15 text-xs font-medium">{managing.effectiveStatus}</span>
+                </div>
+                <div className="text-xs text-slate-300 mt-0.5">
+                  /{managing.slug} · {managing.upi_id ? `UPI: ${managing.upi_id}` : 'UPI not linked'} · {managing.daysLeft >= 0 ? `${managing.daysLeft} days left` : `${Math.abs(managing.daysLeft)}d overdue`}
+                </div>
               </div>
             </div>
+
             <div className="flex flex-wrap items-center gap-2">
               <select
-                className="input !min-h-[36px] !py-1 text-xs w-auto min-w-[180px]"
+                className="rounded-xl bg-slate-800 border border-slate-700 text-white text-xs font-medium px-3 py-2 focus:outline-none focus:border-brand"
                 value={managing.id}
-                onChange={e => { const nextId = +e.target.value; setSuperHotelId(nextId); }}
+                onChange={e => setSuperHotelId(+e.target.value)}
               >
-                {hotels.map(h => <option key={h.id} value={h.id}>Switch: {h.name}</option>)}
+                {hotels.map(h => <option key={h.id} value={h.id}>Switch Hotel: {h.name}</option>)}
               </select>
-              <button className="btn btn-ghost !py-1.5 !min-h-[36px] text-xs" onClick={() => { setSuperHotelId(null); nav('/super/hotels'); }}>← All Hotels</button>
+              <button type="button" onClick={() => setSubModal(managing)} className="px-3 py-2 rounded-xl bg-brand text-white text-xs font-semibold hover:brightness-105">
+                Subscription
+              </button>
             </div>
           </div>
 
-          <div className="flex gap-1.5 overflow-x-auto pt-1 border-t border-slate-100">
-            {WORKSPACE_TABS.map(([sec, path, label]) => (
+          <div className="flex gap-1.5 overflow-x-auto no-scrollbar pt-2 border-t border-white/10">
+            {WORKSPACE_TABS.map(([sec, path, label, Icon]) => (
               <button
                 key={sec}
                 onClick={() => nav(path)}
-                className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition ${section === sec ? 'bg-ink text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}`}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition ${section === sec ? 'bg-white text-slate-900 shadow-sm' : 'bg-white/10 text-slate-200 hover:bg-white/20'}`}
               >
-                {label}
+                <Icon className="w-3.5 h-3.5" />
+                <span>{label}</span>
               </button>
             ))}
           </div>
@@ -145,165 +205,210 @@ export default function Super({ section = 'overview' }) {
   }
 
   return (
-    <div className="p-3 md:p-5 space-y-4">
-      {(section === 'overview' || section === 'hotels') && stats && (
-        <div className="grid grid-cols-2 lg:grid-cols-6 gap-3">
-          <div className="card"><div className="text-xs text-slate-500">Total Hotels</div><div className="font-heading text-xl font-semibold">{stats.activeHotels}/{stats.hotels} active</div></div>
-          <div className="card"><div className="text-xs text-slate-500">Platform Sales (GMV)</div><div className="font-heading text-xl font-semibold">{money(stats.platformGMV)}</div></div>
-          <div className="card"><div className="text-xs text-slate-500">Paid Bills</div><div className="font-heading text-xl font-semibold">{stats.paidBills}</div></div>
-          <div className="card"><div className="text-xs text-slate-500">Sub Revenue (30d)</div><div className="font-heading text-xl font-semibold">{money(stats.subscriptionRevenue30d)}</div></div>
-          <div className="card"><div className="text-xs text-slate-500">Expiring &le;14d</div><div className="font-heading text-xl font-semibold text-amber-600">{expiringSoonCount}</div></div>
-          <div className="card"><div className="text-xs text-slate-500">Grace / Expired / Held</div><div className="font-heading text-xl font-semibold text-red-600">{issueCount}</div></div>
-        </div>
-      )}
-
-      {(section === 'overview' || section === 'hotels') && (
-        <div className="card space-y-3">
+    <div className="p-3 md:p-5 space-y-5">
+      {/* PLATFORM OVERVIEW SECTION */}
+      {section === 'overview' && (
+        <>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h3 className="font-heading font-semibold text-lg">Hotels, Subscriptions &amp; Bank Status ({filteredHotels.length} of {hotels.length})</h3>
-              <p className="text-xs text-slate-500">Onboard new hotels or click <b>Manage Hotel</b> to operate any hotel&apos;s Menu, Floors, Tables &amp; QR, Bank &amp; UPI, Staff &amp; Reports.</p>
+              <h1 className="font-heading font-bold text-xl text-ink">Platform Executive Overview</h1>
+              <p className="text-xs text-slate-500">Monitor active restaurants, subscription renewals, GMV, and manage every hotel workspace.</p>
             </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="flex rounded-xl border overflow-hidden">
-                {[['cards', 'Cards'], ['table', 'Table']].map(([k, l]) => (
-                  <button key={k} className={`px-3 py-1.5 text-xs font-semibold ${hotelView === k ? 'bg-ink text-white' : 'bg-white text-ink'}`} onClick={() => setHotelView(k)}>{l}</button>
-                ))}
-              </div>
-              <button
-                className="btn btn-primary"
-                onClick={() => setCreate({
-                  name: '', slug: '', plan_id: plans[0]?.id, months: 1,
-                  owner_name: '', owner_email: '', owner_password: '',
-                  amount_paid: 0, initial_tables: 5, table_floor: 'Ground Floor', table_area: 'Main Hall',
-                  upi_id: '', bank_account_name: '', bank_name: '', bank_account_number: '', bank_ifsc: '',
-                  has_bar: true, seed_bar_menu: true, brand_color: '#EA580C',
-                })}
-              >
-                + Onboard Hotel
-              </button>
+            <div className="flex gap-2">
+              <button className="btn btn-ghost text-xs" onClick={() => nav('/super/hotels')}>Open Hotels Directory ({hotels.length})</button>
+              <button className="btn btn-primary text-xs" onClick={openOnboard}>+ Onboard Hotel</button>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 bg-slate-50 p-2.5 rounded-xl">
-            <input
-              className="input !min-h-[38px] !py-1.5 max-w-xs text-sm !bg-white"
-              placeholder="Search hotel name, slug, UPI…"
-              value={search}
-              onChange={e => setSearch(e.target.value)}
-            />
-            <select className="input !min-h-[38px] !py-1.5 w-auto min-w-[155px] text-sm !bg-white" value={planFilter} onChange={e => setPlanFilter(e.target.value)}>
-              <option value="ALL">All Plans ({hotels.length})</option>
+          {stats && (
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+              <div className="card"><div className="text-xs text-slate-500">Active Hotels</div><div className="font-heading text-xl font-bold text-ink">{stats.activeHotels} / {stats.hotels}</div></div>
+              <div className="card"><div className="text-xs text-slate-500">Platform GMV</div><div className="font-heading text-xl font-bold text-ink">{money(stats.platformGMV)}</div></div>
+              <div className="card"><div className="text-xs text-slate-500">Paid Bills</div><div className="font-heading text-xl font-bold text-ink">{stats.paidBills}</div></div>
+              <div className="card"><div className="text-xs text-slate-500">Sub Revenue (30d)</div><div className="font-heading text-xl font-bold text-emerald-700">{money(stats.subscriptionRevenue30d)}</div></div>
+              <div className="card"><div className="text-xs text-slate-500">Expiring &le;14d</div><div className="font-heading text-xl font-bold text-amber-600">{expiringSoonList.length}</div></div>
+              <div className="card"><div className="text-xs text-slate-500">Attention Items</div><div className="font-heading text-xl font-bold text-red-600">{attentionList.length}</div></div>
+            </div>
+          )}
+
+          <div className="grid lg:grid-cols-12 gap-4 items-start">
+            {/* Attention / Action Center */}
+            <div className="lg:col-span-7 card space-y-3">
+              <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+                <h3 className="font-heading font-semibold text-base">Action Required ({attentionList.length})</h3>
+                <button className="text-xs font-semibold text-brand hover:underline" onClick={() => nav('/super/hotels')}>View All Hotels →</button>
+              </div>
+              {!attentionList.length ? (
+                <div className="text-sm text-emerald-700 bg-emerald-50 rounded-xl p-4 text-center">All hotels have active subscriptions and Bank/UPI configured.</div>
+              ) : (
+                <div className="divide-y divide-slate-100">
+                  {attentionList.slice(0, 6).map(h => (
+                    <div key={h.id} className="py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <div className="min-w-0">
+                        <div className="font-semibold text-sm text-ink">{h.name} <span className={`ml-1 px-2 py-0.5 rounded-full text-[10px] ${STATUS_CLR[h.effectiveStatus] || 'bg-slate-100'}`}>{h.effectiveStatus}</span></div>
+                        <div className="text-slate-500 mt-0.5">
+                          {h.daysLeft <= 14 ? `Expiry: ${h.daysLeft >= 0 ? `${h.daysLeft}d left` : `${Math.abs(h.daysLeft)}d overdue`}` : `${h.plan} Plan`}
+                          {!h.upi_id ? ' · Missing Bank/UPI' : ''}
+                        </div>
+                      </div>
+                      <div className="flex gap-1.5">
+                        {!h.upi_id && <button className="btn btn-ghost !min-h-[32px] !py-1 !px-2.5 text-xs" onClick={() => openHotelWorkspace(h, '/super/hotel/bank')}>Link UPI</button>}
+                        <button className="btn btn-ghost !min-h-[32px] !py-1 !px-2.5 text-xs" onClick={() => setSubModal(h)}>Manage Sub</button>
+                        <button className="btn btn-primary !min-h-[32px] !py-1 !px-2.5 text-xs" onClick={() => openHotelWorkspace(h)}>Workspace</button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Plan Breakdown & Quick Launch */}
+            <div className="lg:col-span-5 space-y-4">
+              <div className="card space-y-3">
+                <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+                  <h3 className="font-heading font-semibold text-base">Plan Distribution</h3>
+                  <button className="text-xs font-semibold text-brand hover:underline" onClick={() => nav('/super/plans')}>Edit Plans →</button>
+                </div>
+                <div className="space-y-2">
+                  {plans.map(p => (
+                    <div key={p.id} className="flex items-center justify-between rounded-xl bg-slate-50 px-3 py-2.5 text-sm">
+                      <div>
+                        <div className="font-semibold text-ink">{p.name}</div>
+                        <div className="text-xs text-slate-500">{p.max_tables} tables · {p.max_staff} staff</div>
+                      </div>
+                      <div className="text-right">
+                        <div className="font-heading font-bold text-ink">{p.hotels_count ?? 0} hotel(s)</div>
+                        <div className="text-xs text-brand font-medium">{money(p.price_monthly)}/mo</div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="card space-y-2.5">
+                <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+                  <h3 className="font-heading font-semibold text-base">Recent Subscription Payments</h3>
+                  <button className="text-xs font-semibold text-brand hover:underline" onClick={() => nav('/super/payments')}>Full Ledger →</button>
+                </div>
+                {pays.slice(0, 4).map(p => (
+                  <div key={p.id} className="flex items-center justify-between text-xs py-1">
+                    <div><b className="text-ink">{p.hotel}</b> <span className="text-slate-400">· {new Date(p.paid_at).toLocaleDateString()}</span></div>
+                    <span className="font-semibold text-emerald-700">{money(p.amount)}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </>
+      )}
+
+      {/* HOTELS DIRECTORY SECTION */}
+      {section === 'hotels' && (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h1 className="font-heading font-bold text-xl text-ink">Hotels Directory &amp; Subscriptions ({filteredHotels.length})</h1>
+              <p className="text-xs text-slate-500">Filter by status, plan, or UPI link status. Click <b>Open Workspace</b> to manage any hotel directly.</p>
+            </div>
+            <div className="flex items-center gap-2">
+              <div className="flex rounded-xl border border-slate-200 overflow-hidden bg-white">
+                {[['cards', 'Cards'], ['table', 'Table']].map(([k, l]) => (
+                  <button key={k} className={`px-3 py-1.5 text-xs font-semibold ${hotelView === k ? 'bg-ink text-white' : 'text-slate-600'}`} onClick={() => setHotelView(k)}>{l}</button>
+                ))}
+              </div>
+              <button className="btn btn-primary text-xs" onClick={openOnboard}>+ Onboard Hotel</button>
+            </div>
+          </div>
+
+          <div className="card !p-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
+            <input className="input !min-h-[38px] !py-1.5 text-xs" placeholder="Search name, slug, UPI…" value={search} onChange={e => setSearch(e.target.value)} />
+            <select className="input !min-h-[38px] !py-1.5 text-xs font-semibold" value={statusFilter} onChange={e => setStatusFilter(e.target.value)}>
+              <option value="ALL">All Statuses ({hotels.length})</option>
+              <option value="ACTIVE">Active Only</option>
+              <option value="EXPIRING_SOON">Expiring Within 14 Days</option>
+              <option value="GRACE">Grace Period</option>
+              <option value="EXPIRED">Expired</option>
+              <option value="SUSPENDED">Suspended</option>
+            </select>
+            <select className="input !min-h-[38px] !py-1.5 text-xs font-semibold" value={planFilter} onChange={e => setPlanFilter(e.target.value)}>
+              <option value="ALL">All Plans</option>
               {plans.map(p => <option key={p.id} value={String(p.id)}>{p.name} ({p.hotels_count ?? 0})</option>)}
             </select>
-            <div className="flex gap-1.5 flex-wrap">
-              {[
-                ['ALL', 'All'],
-                ['ACTIVE', 'Active'],
-                ['EXPIRING_SOON', 'Expiring ≤14d'],
-                ['GRACE', 'Grace'],
-                ['EXPIRED', 'Expired'],
-                ['SUSPENDED', 'Suspended'],
-              ].map(([k, label]) => (
-                <button
-                  key={k}
-                  type="button"
-                  onClick={() => setStatusFilter(k)}
-                  className={`px-3 py-1 rounded-full text-xs font-semibold border ${statusFilter === k ? 'bg-ink text-white border-ink' : 'bg-white border-slate-200 text-slate-600'}`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
+            <select className="input !min-h-[38px] !py-1.5 text-xs font-semibold" value={upiFilter} onChange={e => setUpiFilter(e.target.value)}>
+              <option value="ALL">All Bank / UPI Status</option>
+              <option value="LINKED">UPI / Bank Linked</option>
+              <option value="MISSING">UPI Missing</option>
+            </select>
+            <select className="input !min-h-[38px] !py-1.5 text-xs font-semibold" value={sortBy} onChange={e => setSortBy(e.target.value)}>
+              <option value="newest">Sort: Newest First</option>
+              <option value="revenue">Sort: Highest Revenue</option>
+              <option value="expiry">Sort: Expiring Soonest</option>
+              <option value="name">Sort: Name A–Z</option>
+            </select>
           </div>
 
           {hotelView === 'cards' ? (
-            <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-3">
-              {filteredHotels.map(h => (
-                <div key={h.id} className="rounded-2xl border border-slate-200 bg-white p-4 flex flex-col justify-between gap-3 shadow-sm" style={{ borderTop: `4px solid ${h.brand_color || '#EA580C'}` }}>
-                  <div className="space-y-2.5">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <div className="font-heading font-bold text-base truncate">{h.name}</div>
-                        <div className="text-xs text-slate-400">/{h.slug}</div>
+            <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-3.5">
+              {filteredHotels.map(h => {
+                const tablePct = h.max_tables ? Math.min(100, Math.round((h.tables / h.max_tables) * 100)) : 0;
+                return (
+                  <div key={h.id} className="card flex flex-col justify-between gap-3" style={{ borderTop: `4px solid ${h.brand_color || '#F97316'}` }}>
+                    <div className="space-y-2.5">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="font-heading font-bold text-base truncate text-ink">{h.name}</div>
+                          <div className="text-xs text-slate-400">/{h.slug}</div>
+                        </div>
+                        <span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold shrink-0 ${STATUS_CLR[h.effectiveStatus] || 'bg-slate-100'}`}>{h.effectiveStatus}</span>
                       </div>
-                      <span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold shrink-0 ${STATUS_CLR[h.effectiveStatus] || 'bg-slate-100'}`}>{h.effectiveStatus}</span>
-                    </div>
 
-                    <div className="grid grid-cols-2 gap-2 text-xs bg-slate-50 p-2.5 rounded-xl">
-                      <div>
-                        <div className="text-slate-400">Plan &amp; Expiry</div>
-                        <div className="font-semibold text-ink">{h.plan} · {money(h.plan_price)}/mo</div>
-                        <div className={h.daysLeft <= 7 ? 'text-red-600 font-semibold' : 'text-slate-500'}>
-                          {h.end_date ? new Date(h.end_date).toISOString().slice(0, 10) : '—'} ({h.daysLeft >= 0 ? `${h.daysLeft}d left` : `${Math.abs(h.daysLeft)}d over`})
+                      <div className="grid grid-cols-2 gap-2 text-xs bg-slate-50 p-2.5 rounded-xl border border-slate-100">
+                        <div>
+                          <div className="text-slate-400">Subscription</div>
+                          <div className="font-semibold text-ink">{h.plan} · {money(h.plan_price)}/mo</div>
+                          <div className={h.daysLeft <= 7 ? 'text-red-600 font-semibold' : 'text-slate-500'}>
+                            {h.end_date ? new Date(h.end_date).toISOString().slice(0, 10) : '—'} ({h.daysLeft >= 0 ? `${h.daysLeft}d left` : `${Math.abs(h.daysLeft)}d over`})
+                          </div>
+                        </div>
+                        <div>
+                          <div className="text-slate-400">Usage &amp; Sales</div>
+                          <div className="font-semibold text-ink">{h.tables} / {h.max_tables ?? '—'} tables</div>
+                          <div className="w-full h-1.5 bg-slate-200 rounded-full overflow-hidden my-1"><div className="h-full bg-brand" style={{ width: `${tablePct}%` }} /></div>
+                          <div className="text-slate-600 font-medium">Sales: {money(h.revenue)}</div>
                         </div>
                       </div>
-                      <div>
-                        <div className="text-slate-400">Tables &amp; GMV</div>
-                        <div className="font-semibold text-ink">{h.tables} / {h.max_tables ?? '—'} tables</div>
-                        <div className="text-slate-600 font-medium">Sales: {money(h.revenue)}</div>
+
+                      <div className="flex items-center justify-between gap-2 text-xs bg-slate-50 border border-slate-200/70 rounded-xl px-2.5 py-2">
+                        <div className="min-w-0 truncate">
+                          <span className="font-semibold text-slate-700">Bank / UPI:</span>{' '}
+                          {h.upi_id
+                            ? <span className="text-emerald-700 font-medium">{h.upi_id}</span>
+                            : <span className="text-amber-700 font-medium">Not linked</span>}
+                        </div>
+                        <button className="text-brand font-semibold shrink-0 hover:underline" onClick={() => openHotelWorkspace(h, '/super/hotel/bank')}>Configure</button>
                       </div>
                     </div>
 
-                    <div className="flex items-center justify-between gap-2 text-xs bg-emerald-50/70 border border-emerald-100 rounded-xl px-2.5 py-2">
-                      <div className="min-w-0 truncate">
-                        <span className="font-semibold text-emerald-900">🏦 Bank / UPI:</span>{' '}
-                        {h.upi_id
-                          ? <span className="text-emerald-800">{h.upi_id}{h.bank_name ? ` (${h.bank_name})` : ''}</span>
-                          : <span className="text-amber-700">Not linked</span>}
-                      </div>
-                      <button className="text-brand font-semibold shrink-0 hover:underline" onClick={() => openHotelWorkspace(h, '/super/hotel/bank')}>Edit</button>
-                    </div>
-
-                    <div className="flex items-center gap-2">
-                      <select
-                        className="input !min-h-[34px] !py-1 text-xs flex-1"
-                        value={h.plan_id || ''}
-                        onChange={e => sub(h.id, { action: 'change_plan', plan_id: +e.target.value }, 'Plan changed')}
-                      >
-                        {plans.map(p => <option key={p.id} value={p.id}>Plan: {p.name} ({money(p.price_monthly)}/mo)</option>)}
-                      </select>
-                      <button
-                        className={`px-2.5 py-1.5 rounded-xl text-xs font-medium border ${h.has_bar ? 'bg-purple-50 border-purple-200 text-purple-700' : 'bg-slate-50 border-slate-200 text-slate-500'}`}
-                        onClick={async () => { try { await api(`/api/admin/hotels/${h.id}`, { method: 'PATCH', body: { has_bar: !h.has_bar } }); toast('Updated'); load(); } catch (e) { toast(errMsg(e), 'error'); } }}
-                      >
-                        {h.has_bar ? '🍸 Bar ON' : 'No Bar'}
-                      </button>
+                    <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-100">
+                      <button className="btn btn-primary !py-1.5 !min-h-[38px] text-xs" onClick={() => openHotelWorkspace(h, '/super/hotel/floor')}>Open Workspace</button>
+                      <button className="btn btn-ghost !py-1.5 !min-h-[38px] text-xs" onClick={() => setSubModal(h)}>Manage Subscription</button>
                     </div>
                   </div>
-
-                  <div className="space-y-1.5 pt-2 border-t border-slate-100">
-                    <div className="grid grid-cols-2 gap-1.5">
-                      <button className="btn btn-primary !py-1.5 !min-h-[36px] text-xs" onClick={() => openHotelWorkspace(h, '/super/hotel/floor')}>⚙ Manage Hotel</button>
-                      <button className="btn btn-ghost !py-1.5 !min-h-[36px] text-xs" onClick={() => openHotelWorkspace(h, '/super/hotel/tables')}>🏢 Floors &amp; QR</button>
-                    </div>
-                    <div className="flex gap-1.5">
-                      <button className="btn btn-ghost flex-1 !py-1 !min-h-[32px] text-[11px]" onClick={() => openHotelWorkspace(h, '/super/hotel/menu')}>Menu</button>
-                      <button className="btn btn-ghost flex-1 !py-1 !min-h-[32px] text-[11px]" onClick={() => sub(h.id, { action: 'renew', months: 1 }, 'Renewed +1 month')}>+1m Renew</button>
-                      <button className="btn btn-ghost !py-1 !min-h-[32px] text-[11px]" onClick={() => sub(h.id, { action: 'extend', days: 7 }, 'Extended +7 days')}>+7d</button>
-                      {h.effectiveStatus === 'SUSPENDED'
-                        ? <button className="btn btn-green !py-1 !min-h-[32px] text-[11px]" onClick={() => sub(h.id, { action: 'unsuspend' }, 'Enabled')}>Enable</button>
-                        : <button className="btn btn-ghost !py-1 !min-h-[32px] text-[11px] text-pend" onClick={() => confirm(`Suspend ${h.name}?`) && sub(h.id, { action: 'suspend' }, 'Suspended')}>Suspend</button>}
-                    </div>
-                  </div>
-                </div>
-              ))}
-              {!filteredHotels.length && (
-                <div className="md:col-span-2 xl:col-span-3 text-center py-8 text-slate-400">No hotels match these filters.</div>
-              )}
+                );
+              })}
+              {!filteredHotels.length && <div className="card md:col-span-2 xl:col-span-3 text-center py-10 text-slate-400">No hotels match the selected filters.</div>}
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full zebra">
+            <div className="card !p-0 overflow-x-auto">
+              <table className="w-full zebra text-sm">
                 <thead>
                   <tr>
-                    <th className="th">Hotel &amp; Bank/UPI</th>
-                    <th className="th">Bar</th>
+                    <th className="th">Hotel &amp; UPI</th>
                     <th className="th">Plan</th>
-                    <th className="th">Expiry &amp; Days Left</th>
+                    <th className="th">Expiry</th>
                     <th className="th">Status</th>
-                    <th className="th">Tables / Limit</th>
-                    <th className="th">Sales</th>
+                    <th className="th">Tables</th>
+                    <th className="th text-right">Sales</th>
                     <th />
                   </tr>
                 </thead>
@@ -312,42 +417,19 @@ export default function Super({ section = 'overview' }) {
                     <tr key={h.id}>
                       <td className="td font-medium">
                         <div>{h.name}</div>
-                        <div className="text-xs text-slate-400">/{h.slug}{h.upi_id ? ` · UPI: ${h.upi_id}` : ' · UPI not set'}</div>
+                        <div className="text-xs text-slate-400">/{h.slug} · {h.upi_id || 'UPI not set'}</div>
                       </td>
-                      <td className="td">
-                        <button
-                          className={`px-2 py-0.5 rounded-full text-xs font-medium ${h.has_bar ? 'bg-purple-100 text-purple-700' : 'bg-slate-100 text-slate-500'}`}
-                          onClick={async () => { try { await api(`/api/admin/hotels/${h.id}`, { method: 'PATCH', body: { has_bar: !h.has_bar } }); toast('Updated'); load(); } catch (e) { toast(errMsg(e), 'error'); } }}
-                        >
-                          {h.has_bar ? '🍸 Yes' : 'No'}
-                        </button>
-                      </td>
-                      <td className="td min-w-[175px]">
-                        <select
-                          className="input !min-h-[34px] !py-1 !text-xs min-w-[155px]"
-                          value={h.plan_id || ''}
-                          onChange={e => sub(h.id, { action: 'change_plan', plan_id: +e.target.value }, 'Plan changed')}
-                        >
-                          {plans.map(p => <option key={p.id} value={p.id}>{p.name} ({money(p.price_monthly)}/mo)</option>)}
-                        </select>
-                      </td>
-                      <td className="td whitespace-nowrap">
-                        <div className="font-medium text-sm">{h.end_date ? new Date(h.end_date).toISOString().slice(0, 10) : '—'}</div>
-                        <div className={`text-xs ${h.daysLeft <= 7 ? 'text-red-600 font-semibold' : 'text-slate-500'}`}>
-                          {h.daysLeft >= 0 ? `${h.daysLeft}d remaining` : `${Math.abs(h.daysLeft)}d overdue`}
-                        </div>
+                      <td className="td">{h.plan}</td>
+                      <td className="td whitespace-nowrap text-xs">
+                        <div>{h.end_date ? new Date(h.end_date).toISOString().slice(0, 10) : '—'}</div>
+                        <div className={h.daysLeft <= 7 ? 'text-red-600 font-semibold' : 'text-slate-500'}>{h.daysLeft >= 0 ? `${h.daysLeft}d left` : `${Math.abs(h.daysLeft)}d over`}</div>
                       </td>
                       <td className="td"><span className={`px-2 py-0.5 rounded-full text-xs font-medium ${STATUS_CLR[h.effectiveStatus] || 'bg-slate-100'}`}>{h.effectiveStatus}</span></td>
-                      <td className="td whitespace-nowrap">{h.tables} / {h.max_tables ?? '—'}</td>
-                      <td className="td font-medium">{money(h.revenue)}</td>
-                      <td className="td whitespace-nowrap space-x-1">
-                        <button className="btn btn-primary !py-1 !px-2.5 !min-h-[34px] text-xs" onClick={() => openHotelWorkspace(h, '/super/hotel/floor')}>⚙ Manage Hotel</button>
-                        <button className="btn btn-ghost !py-1 !min-h-[34px] text-xs" onClick={() => openHotelWorkspace(h, '/super/hotel/bank')}>Bank</button>
-                        <button className="btn btn-ghost !py-1 !min-h-[34px] text-xs" onClick={() => sub(h.id, { action: 'renew', months: 1 }, 'Renewed +1 month')}>+1m</button>
-                        <button className="btn btn-ghost !py-1 !min-h-[34px] text-xs" onClick={() => sub(h.id, { action: 'extend', days: 7 }, 'Extended +7 days')}>+7d</button>
-                        {h.effectiveStatus === 'SUSPENDED'
-                          ? <button className="btn btn-green !py-1 !min-h-[34px] text-xs" onClick={() => sub(h.id, { action: 'unsuspend' }, 'Enabled')}>Enable</button>
-                          : <button className="btn btn-ghost !py-1 !min-h-[34px] text-xs text-pend" onClick={() => confirm(`Suspend ${h.name}?`) && sub(h.id, { action: 'suspend' }, 'Suspended')}>Suspend</button>}
+                      <td className="td">{h.tables} / {h.max_tables ?? '—'}</td>
+                      <td className="td text-right font-semibold tabular-nums">{money(h.revenue)}</td>
+                      <td className="td whitespace-nowrap space-x-1.5 text-right">
+                        <button className="btn btn-primary !py-1 !px-3 !min-h-[34px] text-xs" onClick={() => openHotelWorkspace(h)}>Workspace</button>
+                        <button className="btn btn-ghost !py-1 !px-2.5 !min-h-[34px] text-xs" onClick={() => setSubModal(h)}>Subscription</button>
                       </td>
                     </tr>
                   ))}
@@ -358,40 +440,41 @@ export default function Super({ section = 'overview' }) {
         </div>
       )}
 
-      {(section === 'overview' || section === 'plans') && (
-        <div className="space-y-3">
+      {/* PLANS & PRICING SECTION */}
+      {section === 'plans' && (
+        <div className="space-y-4">
           <div>
-            <h3 className="font-heading font-semibold text-lg">SaaS Subscription Plans &amp; Included Features</h3>
-            <p className="text-xs text-slate-500">What each hotel receives in Basic, Pro &amp; Premium plans. Click Edit to adjust pricing or limits.</p>
+            <h1 className="font-heading font-bold text-xl text-ink">SaaS Subscription Plans &amp; Limits</h1>
+            <p className="text-xs text-slate-500">Adjust plan quotas, feature gates, and monthly pricing for restaurant tenants.</p>
           </div>
           <div className="grid md:grid-cols-3 gap-4">
             {plans.map(p => (
-              <div key={p.id} className={`card flex flex-col justify-between ${p.name === 'Pro' ? 'border-brand ring-1 ring-brand/20' : ''}`}>
+              <div key={p.id} className={`card flex flex-col justify-between ${p.name === 'Pro' ? 'border-brand ring-1 ring-brand/25' : ''}`}>
                 <div>
-                  <div className="flex items-start justify-between gap-2 mb-2">
+                  <div className="flex items-start justify-between gap-2 mb-3">
                     <div>
-                      <div className="font-heading font-bold text-lg">{p.name}</div>
-                      <div className="text-xs text-slate-500">{p.hotels_count ?? 0} active hotel(s)</div>
+                      <div className="font-heading font-bold text-lg text-ink">{p.name}</div>
+                      <div className="text-xs text-slate-500">{p.hotels_count ?? 0} subscribed hotel(s)</div>
                     </div>
                     <div className="text-right">
                       <div className="font-heading font-bold text-2xl text-brand">{money(p.price_monthly)}</div>
                       <div className="text-[11px] text-slate-400">per month</div>
                     </div>
                   </div>
-                  <ul className="space-y-1.5 text-sm border-t pt-3 mt-2 text-slate-700">
-                    <li>🪑 Up to <b>{p.max_tables}</b> tables &amp; custom floor QR sheets</li>
-                    <li>👥 Up to <b>{p.max_staff}</b> staff accounts (PIN + RBAC)</li>
-                    <li>🏦 Direct Bank / UPI QR &amp; PhonePe / GPay links</li>
-                    <li>{p.online_payments ? '✅' : '⚠️'} Razorpay Gateway checkout {p.online_payments ? 'included' : 'upgrade required'}</li>
-                    <li>{p.multi_language ? '✅' : '—'} Multi-language menu (EN / मराठी / हिन्दी)</li>
-                    <li>{p.reports ? '✅' : '—'} Analytics &amp; CSV/XLSX exports</li>
+                  <ul className="space-y-2 text-sm border-t pt-3 text-slate-700">
+                    <li className="flex items-center gap-2"><IconCheck className="w-4 h-4 text-emerald-600" /> Up to <b>{p.max_tables}</b> dining tables &amp; QRs</li>
+                    <li className="flex items-center gap-2"><IconCheck className="w-4 h-4 text-emerald-600" /> Up to <b>{p.max_staff}</b> staff users &amp; RBAC</li>
+                    <li className="flex items-center gap-2"><IconCheck className="w-4 h-4 text-emerald-600" /> Direct Hotel UPI QR &amp; Bank transfer</li>
+                    <li className={`flex items-center gap-2 ${p.online_payments ? 'text-slate-700' : 'text-slate-400'}`}><IconCheck className={`w-4 h-4 ${p.online_payments ? 'text-emerald-600' : 'text-slate-300'}`} /> Razorpay Gateway checkout</li>
+                    <li className={`flex items-center gap-2 ${p.multi_language ? 'text-slate-700' : 'text-slate-400'}`}><IconCheck className={`w-4 h-4 ${p.multi_language ? 'text-emerald-600' : 'text-slate-300'}`} /> Multi-language menu (EN / MR / HI)</li>
+                    <li className={`flex items-center gap-2 ${p.reports ? 'text-slate-700' : 'text-slate-400'}`}><IconCheck className={`w-4 h-4 ${p.reports ? 'text-emerald-600' : 'text-slate-300'}`} /> Analytics &amp; Excel/PDF exports</li>
                   </ul>
                 </div>
                 <button
                   className="btn btn-ghost w-full mt-4 !min-h-[38px] text-xs"
                   onClick={() => setPlanEdit({ ...p, online_payments: !!p.online_payments, multi_language: !!p.multi_language, reports: !!p.reports })}
                 >
-                  Edit {p.name} Limits &amp; Price
+                  Edit {p.name} Quotas &amp; Pricing
                 </button>
               </div>
             ))}
@@ -399,16 +482,181 @@ export default function Super({ section = 'overview' }) {
         </div>
       )}
 
-      {(section === 'overview' || section === 'payments') && (
-        <div className="card overflow-x-auto">
-          <h3 className="font-heading font-semibold mb-2">Subscription Payments Ledger</h3>
-          <table className="w-full zebra">
-            <thead><tr><th className="th">Date</th><th className="th">Hotel</th><th className="th">Amount</th><th className="th">Months</th><th className="th">Note</th></tr></thead>
-            <tbody>{pays.map(p => <tr key={p.id}><td className="td">{new Date(p.paid_at).toLocaleDateString()}</td><td className="td">{p.hotel}</td><td className="td font-medium">{money(p.amount)}</td><td className="td">{p.months}</td><td className="td">{p.note}</td></tr>)}</tbody>
-          </table>
+      {/* SUBSCRIPTION LEDGER SECTION */}
+      {section === 'payments' && (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h1 className="font-heading font-bold text-xl text-ink">Subscription Billing &amp; Renewal Ledger</h1>
+              <p className="text-xs text-slate-500">Track SaaS subscription payments or record manual renewals received via Bank / UPI.</p>
+            </div>
+            <button
+              className="btn btn-primary text-xs"
+              disabled={!hotels.length}
+              onClick={() => {
+                const h = hotels[0];
+                setPayModal({ hotel_id: h.id, plan_id: h.plan_id, months: 1, amount: h.plan_price || 999, note: 'Bank/UPI Transfer' });
+              }}
+            >
+              + Record Subscription Payment
+            </button>
+          </div>
+
+          <div className="card !p-3 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap gap-2">
+              <select className="input !w-auto !min-h-[38px] !py-1.5 text-xs font-semibold" value={payHotelFilter} onChange={e => setPayHotelFilter(e.target.value)}>
+                <option value="ALL">All Hotels ({pays.length})</option>
+                {hotels.map(h => <option key={h.id} value={String(h.id)}>{h.name}</option>)}
+              </select>
+              <input className="input !w-52 !min-h-[38px] !py-1.5 text-xs" placeholder="Search hotel or note…" value={paySearch} onChange={e => setPaySearch(e.target.value)} />
+            </div>
+            <div className="text-xs font-semibold text-ink">
+              Filtered Total: <span className="text-emerald-700 font-bold">{money(filteredPays.reduce((a, p) => a + Number(p.amount || 0), 0))}</span>
+            </div>
+          </div>
+
+          <div className="card !p-0 overflow-x-auto">
+            <table className="w-full zebra text-sm">
+              <thead>
+                <tr>
+                  <th className="th">Date</th>
+                  <th className="th">Hotel</th>
+                  <th className="th">Plan</th>
+                  <th className="th">Duration</th>
+                  <th className="th text-right">Amount</th>
+                  <th className="th">Reference / Note</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredPays.map(p => (
+                  <tr key={p.id}>
+                    <td className="td whitespace-nowrap">{new Date(p.paid_at).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}</td>
+                    <td className="td font-medium">{p.hotel}</td>
+                    <td className="td text-xs">{p.plan_name || `Plan #${p.plan_id}`}</td>
+                    <td className="td text-xs">{p.months} month(s)</td>
+                    <td className="td text-right font-semibold tabular-nums text-emerald-700">{money(p.amount)}</td>
+                    <td className="td text-slate-600">{p.note}</td>
+                  </tr>
+                ))}
+                {!filteredPays.length && <tr><td colSpan={6} className="td text-center py-8 text-slate-400">No subscription payment records match filters.</td></tr>}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
 
+      {/* MANAGE SUBSCRIPTION MODAL */}
+      {subModal && (
+        <Modal title={`Manage Subscription · ${subModal.name}`} onClose={() => setSubModal(null)}>
+          <div className="space-y-4">
+            <div className="rounded-xl bg-slate-50 border p-3 grid grid-cols-2 gap-2 text-xs">
+              <div><span className="text-slate-400">Current Plan</span><div className="font-bold text-ink">{subModal.plan} ({money(subModal.plan_price)}/mo)</div></div>
+              <div><span className="text-slate-400">Status</span><div className="font-bold text-ink">{subModal.effectiveStatus} ({subModal.daysLeft >= 0 ? `${subModal.daysLeft}d left` : `${Math.abs(subModal.daysLeft)}d over`})</div></div>
+            </div>
+
+            <Field label="Change Plan">
+              <select
+                className="input"
+                defaultValue={subModal.plan_id}
+                onChange={async e => {
+                  await subAction(subModal.id, { action: 'change_plan', plan_id: +e.target.value }, 'Plan updated');
+                  setSubModal(null);
+                }}
+              >
+                {plans.map(p => <option key={p.id} value={p.id}>{p.name} ({money(p.price_monthly)}/mo · {p.max_tables} tables)</option>)}
+              </select>
+            </Field>
+
+            <div className="grid grid-cols-3 gap-2">
+              <button className="btn btn-primary text-xs" onClick={async () => { await subAction(subModal.id, { action: 'renew', months: 1 }, 'Renewed +1 month'); setSubModal(null); }}>+1 Month</button>
+              <button className="btn btn-primary text-xs" onClick={async () => { await subAction(subModal.id, { action: 'renew', months: 3 }, 'Renewed +3 months'); setSubModal(null); }}>+3 Months</button>
+              <button className="btn btn-primary text-xs" onClick={async () => { await subAction(subModal.id, { action: 'renew', months: 12 }, 'Renewed +1 year'); setSubModal(null); }}>+1 Year</button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <button className="btn btn-ghost text-xs" onClick={async () => { await subAction(subModal.id, { action: 'extend', days: 7 }, 'Extended +7 grace days'); setSubModal(null); }}>+7 Free Grace Days</button>
+              {subModal.effectiveStatus === 'SUSPENDED' ? (
+                <button className="btn btn-green text-xs" onClick={async () => { await subAction(subModal.id, { action: 'unsuspend' }, 'Hotel Enabled'); setSubModal(null); }}>Unsuspend / Enable</button>
+              ) : (
+                <button className="btn btn-danger text-xs" onClick={async () => { if (confirm(`Suspend ${subModal.name}?`)) { await subAction(subModal.id, { action: 'suspend' }, 'Hotel Suspended'); setSubModal(null); } }}>Suspend Hotel</button>
+              )}
+            </div>
+
+            <div className="pt-2 border-t flex items-center justify-between">
+              <button className="text-xs font-semibold text-slate-600 hover:underline" onClick={async () => {
+                try { await api(`/api/admin/hotels/${subModal.id}`, { method: 'PATCH', body: { has_bar: !subModal.has_bar } }); toast('Bar setting updated'); load(); setSubModal(null); }
+                catch (e) { toast(errMsg(e), 'error'); }
+              }}>
+                Bar Station: <b>{subModal.has_bar ? 'Enabled' : 'Disabled'}</b> (Click to toggle)
+              </button>
+              <button className="text-xs font-semibold text-brand hover:underline" onClick={() => { const target = subModal; setSubModal(null); openHotelWorkspace(target); }}>Open Workspace →</button>
+            </div>
+          </div>
+        </Modal>
+      )}
+
+      {/* RECORD MANUAL SUBSCRIPTION PAYMENT MODAL */}
+      {payModal && (
+        <Modal title="Record Subscription Payment & Renew" onClose={() => setPayModal(null)}>
+          <Field label="Select Hotel">
+            <select
+              className="input"
+              value={payModal.hotel_id}
+              onChange={e => {
+                const h = hotels.find(x => x.id === +e.target.value);
+                setPayModal({ ...payModal, hotel_id: +e.target.value, plan_id: h?.plan_id || payModal.plan_id, amount: (h?.plan_price || 999) * payModal.months });
+              }}
+            >
+              {hotels.map(h => <option key={h.id} value={h.id}>{h.name} ({h.plan})</option>)}
+            </select>
+          </Field>
+          <div className="grid grid-cols-2 gap-2">
+            <Field label="Plan">
+              <select
+                className="input"
+                value={payModal.plan_id}
+                onChange={e => {
+                  const p = plans.find(x => x.id === +e.target.value);
+                  setPayModal({ ...payModal, plan_id: +e.target.value, amount: (p?.price_monthly || 0) * payModal.months });
+                }}
+              >
+                {plans.map(p => <option key={p.id} value={p.id}>{p.name} ({money(p.price_monthly)}/mo)</option>)}
+              </select>
+            </Field>
+            <Field label="Duration (Months)">
+              <input
+                className="input"
+                type="number"
+                min="1"
+                max="36"
+                value={payModal.months}
+                onChange={e => {
+                  const m = Math.max(1, +e.target.value || 1);
+                  const p = plans.find(x => x.id === payModal.plan_id);
+                  setPayModal({ ...payModal, months: m, amount: (p?.price_monthly || 0) * m });
+                }}
+              />
+            </Field>
+          </div>
+          <Field label="Amount Received (₹)">
+            <input className="input" type="number" min="0" value={payModal.amount} onChange={e => setPayModal({ ...payModal, amount: +e.target.value })} />
+          </Field>
+          <Field label="Payment Mode / Reference Note">
+            <input className="input" placeholder="e.g. HDFC NEFT Ref 89123" value={payModal.note} onChange={e => setPayModal({ ...payModal, note: e.target.value })} />
+          </Field>
+          <button
+            className="btn btn-primary w-full"
+            onClick={async () => {
+              await subAction(payModal.hotel_id, { action: 'renew', plan_id: payModal.plan_id, months: payModal.months, amount: payModal.amount, note: payModal.note }, 'Payment recorded & subscription renewed');
+              setPayModal(null);
+            }}
+          >
+            Save Payment &amp; Activate Subscription
+          </button>
+        </Modal>
+      )}
+
+      {/* ONBOARD HOTEL MODAL */}
       {create && (
         <Modal title="Onboard New Hotel" onClose={() => setCreate(null)}>
           <div className="grid grid-cols-3 gap-2">
@@ -426,7 +674,7 @@ export default function Super({ section = 'overview' }) {
             <Field label="Area"><input className="input" value={create.table_area} onChange={e => setCreate({ ...create, table_area: e.target.value })} /></Field>
           </div>
           <div className="rounded-xl bg-emerald-50/70 border border-emerald-100 p-2.5 mb-3 space-y-2">
-            <div className="text-xs font-semibold text-emerald-900">🏦 Direct Bank &amp; UPI Settlement (Optional — can also configure later)</div>
+            <div className="text-xs font-semibold text-emerald-900">Direct Bank &amp; UPI Settlement (Optional)</div>
             <div className="grid grid-cols-2 gap-2">
               <Field label="Hotel UPI ID (VPA)"><input className="input !bg-white !min-h-[38px]" placeholder="hotel@okaxis" value={create.upi_id} onChange={e => setCreate({ ...create, upi_id: e.target.value })} /></Field>
               <Field label="Bank Name"><input className="input !bg-white !min-h-[38px]" placeholder="HDFC / SBI" value={create.bank_name} onChange={e => setCreate({ ...create, bank_name: e.target.value })} /></Field>
@@ -452,46 +700,44 @@ export default function Super({ section = 'overview' }) {
             className="btn btn-primary w-full"
             onClick={async () => {
               try {
-                const created = await api('/api/admin/hotels', {
-                  method: 'POST',
-                  body: {
-                    ...create,
-                    slug: create.slug || undefined,
-                    upi_id: create.upi_id || undefined,
-                    bank_account_name: create.bank_account_name || create.name || undefined,
-                    bank_name: create.bank_name || undefined,
-                    bank_account_number: create.bank_account_number || undefined,
-                    bank_ifsc: create.bank_ifsc || undefined,
-                  },
-                });
-                toast('Hotel created — opening Hotel Management workspace');
+                const res = await api('/api/admin/hotels', { method: 'POST', body: create });
+                toast('Hotel onboarded & QR tables ready');
                 setCreate(null);
                 await load();
-                if (created?.id) {
-                  setSuperHotelId(created.id);
-                  nav('/super/hotel/tables');
+                if (res?.id) {
+                  setSuperHotelId(res.id);
+                  nav('/super/hotel/floor');
                 }
               } catch (e) { toast(errMsg(e), 'error'); }
             }}
           >
-            Create Hotel &amp; Manage Now →
+            Create Hotel &amp; Open Workspace
           </button>
         </Modal>
       )}
 
+      {/* EDIT PLAN MODAL */}
       {planEdit && (
         <Modal title={`Edit ${planEdit.name} Plan`} onClose={() => setPlanEdit(null)}>
-          <div className="grid grid-cols-3 gap-2">
-            <Field label="Price (₹/mo)"><input className="input" type="number" value={planEdit.price_monthly} onChange={e => setPlanEdit({ ...planEdit, price_monthly: +e.target.value })} /></Field>
-            <Field label="Max tables"><input className="input" type="number" min="1" value={planEdit.max_tables} onChange={e => setPlanEdit({ ...planEdit, max_tables: +e.target.value })} /></Field>
-            <Field label="Max staff"><input className="input" type="number" min="1" value={planEdit.max_staff} onChange={e => setPlanEdit({ ...planEdit, max_staff: +e.target.value })} /></Field>
+          <Field label="Monthly price ₹"><input className="input" type="number" value={planEdit.price_monthly} onChange={e => setPlanEdit({ ...planEdit, price_monthly: +e.target.value })} /></Field>
+          <div className="grid grid-cols-2 gap-2">
+            <Field label="Max tables"><input className="input" type="number" value={planEdit.max_tables} onChange={e => setPlanEdit({ ...planEdit, max_tables: +e.target.value })} /></Field>
+            <Field label="Max staff"><input className="input" type="number" value={planEdit.max_staff} onChange={e => setPlanEdit({ ...planEdit, max_staff: +e.target.value })} /></Field>
           </div>
-          <div className="flex gap-4 mb-3 text-sm">
-            <label><input type="checkbox" checked={planEdit.online_payments} onChange={e => setPlanEdit({ ...planEdit, online_payments: e.target.checked })} /> Online payments</label>
-            <label><input type="checkbox" checked={planEdit.multi_language} onChange={e => setPlanEdit({ ...planEdit, multi_language: e.target.checked })} /> Multi-language</label>
-            <label><input type="checkbox" checked={planEdit.reports} onChange={e => setPlanEdit({ ...planEdit, reports: e.target.checked })} /> Reports</label>
+          <div className="space-y-2 mb-4 text-sm">
+            {[['online_payments', 'Online gateway payments'], ['multi_language', 'Multi-language menu'], ['reports', 'Analytics & exports']].map(([k, l]) => (
+              <label key={k} className="flex items-center gap-2"><input type="checkbox" checked={planEdit[k]} onChange={e => setPlanEdit({ ...planEdit, [k]: e.target.checked })} />{l}</label>
+            ))}
           </div>
-          <button className="btn btn-primary w-full" onClick={async () => { try { await api(`/api/admin/plans/${planEdit.id}`, { method: 'PUT', body: planEdit }); toast('Plan updated'); setPlanEdit(null); load(); } catch (e) { toast(errMsg(e), 'error'); } }}>Save plan</button>
+          <button
+            className="btn btn-primary w-full"
+            onClick={async () => {
+              try { await api(`/api/admin/plans/${planEdit.id}`, { method: 'PUT', body: planEdit }); toast('Plan saved'); setPlanEdit(null); load(); }
+              catch (e) { toast(errMsg(e), 'error'); }
+            }}
+          >
+            Save Plan
+          </button>
         </Modal>
       )}
     </div>

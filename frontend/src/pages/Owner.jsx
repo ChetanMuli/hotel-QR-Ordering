@@ -3,6 +3,7 @@ import QRCode from 'qrcode';
 import { api, BASE, openFile, money, errMsg } from '../api.js';
 import { useAuth, useToast } from '../store.js';
 import { Modal, Field, VegDot, STATE_STYLE, floorRank, sortFloors } from '../ui.jsx';
+import { IconBank, IconBuilding, IconCamera, IconDownload, IconPrint, IconRefresh, IconTrash, IconUpload, IconWine, IconKitchen } from '../Icons.jsx';
 
 const DEFAULT_FLOORS = ['Ground Floor', '1st Floor', '2nd Floor', '3rd Floor', 'Rooftop', 'Basement'];
 const DEFAULT_AREAS = ['Main Hall', 'AC Hall', 'Non-AC', 'Garden', 'Bar Lounge', 'Rooftop', 'Family Room', 'VIP'];
@@ -19,7 +20,7 @@ export default function Owner() {
     ...((isOwner || p.manage_tables_qr) ? ['Tables & QR'] : []),
     ...((isOwner || p.manage_menu) ? ['Menu'] : []),
     ...((isOwner || p.manage_staff) ? ['Staff'] : []),
-    ...((isOwner || p.settings_access || p.billing_payments) ? ['🏦 Bank & UPI'] : []),
+    ...((isOwner || p.settings_access || p.billing_payments) ? ['Bank & UPI'] : []),
     ...((isOwner || p.settings_access) ? ['Settings'] : []),
     ...((isOwner || p.view_reports) ? ['Reports'] : []),
   ];
@@ -38,7 +39,7 @@ export default function Owner() {
       {tab === 'Menu' && <MenuAdmin />}
       {tab === 'Tables & QR' && <TablesAdmin />}
       {tab === 'Staff' && <StaffAdmin />}
-      {tab === '🏦 Bank & UPI' && <BankAdmin />}
+      {tab === 'Bank & UPI' && <BankAdmin />}
       {tab === 'Settings' && <SettingsAdmin />}
       {tab === 'Reports' && <Reports />}
     </div>
@@ -97,7 +98,9 @@ function ImagePicker({ label, value, onChange, disabled }) {
         {value ? (
           <img src={value} alt="Preview" className="w-16 h-16 rounded-xl object-cover border border-slate-200 bg-slate-50 shrink-0" />
         ) : (
-          <div className="w-16 h-16 rounded-xl border border-dashed border-slate-300 bg-slate-50 grid place-items-center text-xl text-slate-400 shrink-0">📷</div>
+          <div className="w-16 h-16 rounded-xl border border-dashed border-slate-300 bg-slate-50 grid place-items-center text-slate-400 shrink-0">
+            <IconCamera className="w-5 h-5" />
+          </div>
         )}
         <div className="flex flex-wrap gap-2">
           <label className={`btn btn-ghost !py-2 !min-h-[38px] text-xs cursor-pointer ${disabled || uploading ? 'opacity-50 pointer-events-none' : ''}`}>
@@ -124,8 +127,23 @@ export function MenuAdmin() {
   const [showLangs, setShowLangs] = useState(false);
   const [search, setSearch] = useState('');
   const [catFilter, setCatFilter] = useState('');
+  const [stationFilter, setStationFilter] = useState('ALL');
+  const [dietFilter, setDietFilter] = useState('ALL');
+  const [stockFilter, setStockFilter] = useState('ALL');
   const reload = () => { loadC(); loadI(); };
-  const filtered = (items || []).filter(i => (!catFilter || i.category_id === +catFilter) && (!search || i.name.toLowerCase().includes(search.toLowerCase())));
+  const filtered = (items || []).filter(i => {
+    if (catFilter && i.category_id !== +catFilter) return false;
+    if (search && !i.name.toLowerCase().includes(search.toLowerCase())) return false;
+    if (stationFilter !== 'ALL') {
+      const st = cats?.find(c => c.id === i.category_id)?.station || 'KITCHEN';
+      if (st !== stationFilter) return false;
+    }
+    if (dietFilter === 'VEG' && !i.is_veg) return false;
+    if (dietFilter === 'NONVEG' && i.is_veg) return false;
+    if (stockFilter === 'IN' && !i.is_available) return false;
+    if (stockFilter === 'OUT' && i.is_available) return false;
+    return true;
+  });
 
   const openEditItem = i => {
     const half = i.options?.find(o => o.type === 'VARIANT' && o.name === 'Half');
@@ -226,14 +244,19 @@ export function MenuAdmin() {
             <p className="text-xs text-slate-500">Route Food categories to Kitchen and Drinks/Alcohol to Bar.</p>
           </div>
           <div className="flex gap-2">
-            <button className="btn btn-ghost" onClick={() => setImp({ csvText: 'Starters,KITCHEN,Crispy Paneer,Y,220,140,Medium,Y,Crispy spiced paneer\nBar & Alcoholic Drinks,BAR,Bira Blonde Beer,Y,260,,,N,Chilled craft beer', base64Xlsx: '', fileName: '' })}>📥 Bulk Import Menu</button>
+            <button className="btn btn-ghost" onClick={() => setImp({ csvText: 'Starters,KITCHEN,Crispy Paneer,Y,220,140,Medium,Y,Crispy spiced paneer\nBar & Alcoholic Drinks,BAR,Bira Blonde Beer,Y,260,,,N,Chilled craft beer', base64Xlsx: '', fileName: '' })}>
+              <IconUpload className="w-4 h-4" />
+              <span>Bulk Import Menu</span>
+            </button>
             <button className="btn btn-primary" onClick={() => { setShowLangs(false); setCedit({ name: '', name_mr: '', name_hi: '', station: 'KITCHEN', sort_order: 0, is_active: true }); }}>+ Category</button>
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
           {cats?.map(c => (
             <button key={c.id} className="btn btn-ghost" onClick={() => { setShowLangs(!!(c.name_mr || c.name_hi)); setCedit(c); }}>
-              {c.station === 'BAR' ? '🍸 ' : '🍳 '}{c.name} <span className="text-xs text-slate-400">{c.station}</span>
+              {c.station === 'BAR' ? <IconWine className="w-4 h-4 text-purple-600" /> : <IconKitchen className="w-4 h-4 text-brand" />}
+              <span>{c.name}</span>
+              <span className="text-xs text-slate-400">{c.station}</span>
             </button>
           ))}
         </div>
@@ -243,12 +266,27 @@ export function MenuAdmin() {
         <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
           <h3 className="font-heading font-semibold">Menu Items ({filtered.length})</h3>
           <div className="flex flex-wrap gap-2 items-center">
-            <input className="input !w-44 !min-h-[40px] !py-1.5" placeholder="Search item…" value={search} onChange={e => setSearch(e.target.value)} />
-            <select className="input !w-40 !min-h-[40px] !py-1.5" value={catFilter} onChange={e => setCatFilter(e.target.value)}>
-              <option value="">All categories</option>
+            <input className="input !w-44 !min-h-[38px] !py-1.5 text-xs" placeholder="Search dish or drink…" value={search} onChange={e => setSearch(e.target.value)} />
+            <select className="input !w-36 !min-h-[38px] !py-1.5 text-xs" value={catFilter} onChange={e => setCatFilter(e.target.value)}>
+              <option value="">All Categories</option>
               {cats?.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
-            <button className="btn btn-primary" disabled={!cats?.length} onClick={() => {
+            <select className="input !w-32 !min-h-[38px] !py-1.5 text-xs" value={stationFilter} onChange={e => setStationFilter(e.target.value)}>
+              <option value="ALL">All Stations</option>
+              <option value="KITCHEN">Kitchen</option>
+              <option value="BAR">Bar</option>
+            </select>
+            <select className="input !w-28 !min-h-[38px] !py-1.5 text-xs" value={dietFilter} onChange={e => setDietFilter(e.target.value)}>
+              <option value="ALL">All Dietary</option>
+              <option value="VEG">Veg</option>
+              <option value="NONVEG">Non-Veg</option>
+            </select>
+            <select className="input !w-32 !min-h-[38px] !py-1.5 text-xs" value={stockFilter} onChange={e => setStockFilter(e.target.value)}>
+              <option value="ALL">All Stock</option>
+              <option value="IN">In Stock</option>
+              <option value="OUT">Out of Stock</option>
+            </select>
+            <button className="btn btn-primary !min-h-[38px] text-xs" disabled={!cats?.length} onClick={() => {
               const firstCat = cats[0];
               const isBarCat = firstCat?.station === 'BAR';
               const isAlc = isBarCat && /alcohol|bar|whisky|beer|wine/i.test(firstCat.name);
@@ -276,7 +314,7 @@ export function MenuAdmin() {
                     <div>
                       <div className="font-medium flex items-center gap-1.5">
                         {i.name}
-                        {!!i.is_bestseller && <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">⭐</span>}
+                        {!!i.is_bestseller && <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-semibold">Bestseller</span>}
                       </div>
                       {i.spice_level && <span className="text-[11px] text-slate-400">{i.spice_level}</span>}
                     </div>
@@ -315,10 +353,11 @@ export function MenuAdmin() {
               Upload an <b>.xlsx</b> or <b>.csv</b> file (or edit the CSV rows below) to create all categories, dishes, Half/Full pricing, Veg/Non-Veg, and Bar drinks at once.
             </p>
             <div className="flex flex-wrap gap-2">
-              <button type="button" className="btn btn-ghost !py-2 text-xs" onClick={() => openFile('/api/owner/menu/template.xlsx', { download: 'menu-import-template.xlsx' })}>⬇ Download Excel Template (.xlsx)</button>
-              <button type="button" className="btn btn-ghost !py-2 text-xs" onClick={() => openFile('/api/owner/menu/template.csv', { download: 'menu-import-template.csv' })}>⬇ Download CSV Template</button>
+              <button type="button" className="btn btn-ghost !py-2 text-xs" onClick={() => openFile('/api/owner/menu/template.xlsx', { download: 'menu-import-template.xlsx' })}><IconDownload className="w-3.5 h-3.5" /> Excel Template (.xlsx)</button>
+              <button type="button" className="btn btn-ghost !py-2 text-xs" onClick={() => openFile('/api/owner/menu/template.csv', { download: 'menu-import-template.csv' })}><IconDownload className="w-3.5 h-3.5" /> CSV Template</button>
               <label className="btn btn-primary !py-2 text-xs cursor-pointer">
-                📂 Choose .xlsx / .csv File
+                <IconUpload className="w-3.5 h-3.5" />
+                <span>Choose .xlsx / .csv File</span>
                 <input type="file" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" className="hidden" onChange={onImportFile} />
               </label>
             </div>
@@ -339,8 +378,8 @@ export function MenuAdmin() {
           <div className="grid grid-cols-2 gap-2">
             <Field label="Station">
               <select className="input" value={cedit.station} onChange={e => setCedit({ ...cedit, station: e.target.value })}>
-                <option value="KITCHEN">🍳 KITCHEN (Food)</option>
-                <option value="BAR">🍸 BAR (Drinks / Alcohol){hotel?.has_bar ? '' : ' — Enable Bar in Settings'}</option>
+                <option value="KITCHEN">KITCHEN (Food)</option>
+                <option value="BAR">BAR (Drinks / Alcohol){hotel?.has_bar ? '' : ' — Enable Bar in Settings'}</option>
               </select>
             </Field>
             <Field label="Sort order"><input className="input" type="number" value={cedit.sort_order} onChange={e => setCedit({ ...cedit, sort_order: +e.target.value })} /></Field>
@@ -367,9 +406,9 @@ export function MenuAdmin() {
             <span className="label">Item Type</span>
             <div className="grid grid-cols-3 gap-1.5">
               {[
-                ['FOOD', '🍛 Food Dish'],
-                ['SOFT_DRINK', '🧃 Juice / Cold-Drinks'],
-                ['ALCOHOL', '🥃 Alcoholic (ml)'],
+                ['FOOD', 'Food Dish'],
+                ['SOFT_DRINK', 'Juice / Cold-Drinks'],
+                ['ALCOHOL', 'Alcoholic (ml)'],
               ].map(([k, lbl]) => (
                 <button
                   key={k}
@@ -405,8 +444,8 @@ export function MenuAdmin() {
             <div className="mb-3">
               <span className="label">Food Type (Required)</span>
               <div className="grid grid-cols-2 gap-2">
-                <button type="button" onClick={() => setEdit({ ...edit, is_veg: true })} className={`btn !min-h-[40px] ${edit.is_veg ? 'bg-emerald-600 text-white' : 'btn-ghost'}`}>🟢 Veg</button>
-                <button type="button" onClick={() => setEdit({ ...edit, is_veg: false })} className={`btn !min-h-[40px] ${!edit.is_veg ? 'bg-red-600 text-white' : 'btn-ghost'}`}>🔴 Non-Veg</button>
+                <button type="button" onClick={() => setEdit({ ...edit, is_veg: true })} className={`btn !min-h-[40px] ${edit.is_veg ? 'bg-emerald-600 text-white' : 'btn-ghost'}`}><VegDot veg={true} /> Veg</button>
+                <button type="button" onClick={() => setEdit({ ...edit, is_veg: false })} className={`btn !min-h-[40px] ${!edit.is_veg ? 'bg-red-600 text-white' : 'btn-ghost'}`}><VegDot veg={false} /> Non-Veg</button>
               </div>
             </div>
           )}
@@ -427,7 +466,7 @@ export function MenuAdmin() {
                 setEdit(next);
               }}
             >
-              {cats.map(c => <option key={c.id} value={c.id}>{c.station === 'BAR' ? '🍸 ' : '🍳 '}{c.name}</option>)}
+              {cats.map(c => <option key={c.id} value={c.id}>{c.name} ({c.station})</option>)}
             </select>
           </Field>
           <Field label={edit.item_kind === 'ALCOHOL' ? 'Alcohol / Liquor Name' : edit.item_kind === 'SOFT_DRINK' ? 'Juice / Cold-Drink Name' : 'Dish Name'}>
@@ -441,7 +480,7 @@ export function MenuAdmin() {
             <div className="rounded-xl bg-purple-50/70 border border-purple-200 p-3 mb-3 space-y-2.5">
               <label className="flex items-center gap-2 text-sm font-semibold text-purple-950 cursor-pointer">
                 <input type="checkbox" checked={!!edit.has_ml} onChange={e => setEdit({ ...edit, has_ml: e.target.checked })} />
-                🥃 Enable Peg / ml Sizing (30 ml / 60 ml / 90 ml / Bottle)
+                Enable Peg / ml Sizing (30 ml / 60 ml / 90 ml / Bottle)
               </label>
               {edit.has_ml ? (
                 <div className="grid grid-cols-2 gap-2">
@@ -468,7 +507,7 @@ export function MenuAdmin() {
                     </select>
                   </Field>
                 ) : (
-                  <div className="text-xs text-slate-500 flex items-center pt-3">🧃 Listed under Juice / Cold-Drinks</div>
+                  <div className="text-xs text-slate-500 flex items-center pt-3">Listed under Juice / Cold-Drinks</div>
                 )}
               </div>
 
@@ -490,7 +529,7 @@ export function MenuAdmin() {
           )}
 
           <div className="flex flex-wrap gap-4 mb-3 text-sm">
-            <label className="flex items-center gap-1.5 cursor-pointer"><input type="checkbox" checked={!!edit.is_bestseller} onChange={e => setEdit({ ...edit, is_bestseller: e.target.checked })} /> ⭐ Mark as Bestseller</label>
+            <label className="flex items-center gap-1.5 cursor-pointer"><input type="checkbox" checked={!!edit.is_bestseller} onChange={e => setEdit({ ...edit, is_bestseller: e.target.checked })} /> Mark as Bestseller</label>
             <label className="flex items-center gap-1.5 cursor-pointer"><input type="checkbox" checked={!!edit.is_available} onChange={e => setEdit({ ...edit, is_available: e.target.checked })} /> Available now</label>
           </div>
 
@@ -539,6 +578,7 @@ export function TablesAdmin({ hotelOverride }) {
   const [nums, setNums] = useState('');
   const [floorFilter, setFloorFilter] = useState('ALL');
   const [areaFilter, setAreaFilter] = useState('ALL');
+  const [statusFilter, setStatusFilter] = useState('ALL');
   const [view, setView] = useState('cards');
   const [qrImgs, setQrImgs] = useState({});
   const [preview, setPreview] = useState(null);
@@ -643,14 +683,21 @@ export function TablesAdmin({ hotelOverride }) {
   const floors = useMemo(() => ['ALL', ...sortFloors(new Set((tables || []).map(t => t.floor || 'Ground Floor')))], [tables]);
   const areas = useMemo(() => ['ALL', ...new Set((tables || []).map(t => t.area || 'Main Hall'))], [tables]);
   const visible = useMemo(() => [...(tables || [])]
-    .filter(t => (floorFilter === 'ALL' || (t.floor || 'Ground Floor') === floorFilter) && (areaFilter === 'ALL' || (t.area || 'Main Hall') === areaFilter))
+    .filter(t => {
+      if (floorFilter !== 'ALL' && (t.floor || 'Ground Floor') !== floorFilter) return false;
+      if (areaFilter !== 'ALL' && (t.area || 'Main Hall') !== areaFilter) return false;
+      if (statusFilter === 'ACTIVE' && !t.is_active) return false;
+      if (statusFilter === 'DISABLED' && t.is_active) return false;
+      if (statusFilter === 'BUSY' && (!t.is_active || t.state === 'AVAILABLE')) return false;
+      return true;
+    })
     .sort((a, b) => {
       const fr = floorRank(a.floor) - floorRank(b.floor);
       if (fr !== 0) return fr;
       const ar = String(a.area || 'Main Hall').localeCompare(String(b.area || 'Main Hall'));
       if (ar !== 0) return ar;
       return String(a.number).localeCompare(String(b.number), undefined, { numeric: true });
-    }), [tables, floorFilter, areaFilter]);
+    }), [tables, floorFilter, areaFilter, statusFilter]);
   const maxTables = sub?.limits?.maxTables;
   const used = tables?.length || 0;
   const openNewFloorModal = () => {
@@ -666,7 +713,7 @@ export function TablesAdmin({ hotelOverride }) {
       <div className="card">
         <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
           <div>
-            <h3 className="font-heading font-semibold text-lg">🏢 Floors &amp; Areas Setup</h3>
+            <h3 className="font-heading font-semibold text-lg inline-flex items-center gap-2"><IconBuilding className="w-5 h-5 text-brand" /> Floors &amp; Areas Setup</h3>
             <p className="text-xs text-slate-500">Click any floor below to filter tables, or click <b>+ Add New Floor</b> to create a new floor with tables &amp; QRs in one step.</p>
           </div>
           <button type="button" className="btn btn-primary" onClick={openNewFloorModal}>+ Add New Floor</button>
@@ -690,7 +737,7 @@ export function TablesAdmin({ hotelOverride }) {
                 onClick={() => { setFloorFilter(fl); setFloor(DEFAULT_FLOORS.includes(fl) ? fl : '__CUSTOM__'); if (!DEFAULT_FLOORS.includes(fl)) setCustomFloor(fl); }}
                 className={`text-left p-3 rounded-xl border transition ${floorFilter === fl ? 'bg-brand text-white border-brand shadow-sm' : 'bg-white border-slate-200 hover:border-brand'}`}
               >
-                <div className="font-semibold text-sm truncate">🏢 {fl}</div>
+                <div className="font-semibold text-sm truncate">{fl}</div>
                 <div className={`text-xs mt-0.5 ${floorFilter === fl ? 'text-white/90' : 'text-slate-500'}`}>{flTables.length} tables · {occ} busy</div>
               </button>
             );
@@ -708,7 +755,8 @@ export function TablesAdmin({ hotelOverride }) {
           </div>
           <div className="flex flex-wrap gap-2">
             <button className="btn btn-primary" onClick={() => openFile(`/api/owner/tables-qr.pdf?origin=${encodeURIComponent(window.location.origin)}`)}>
-              🖨 Printable QR Sheet (PDF)
+              <IconPrint className="w-4 h-4" />
+              <span>Printable QR Sheet (PDF)</span>
             </button>
             <div className="flex rounded-xl border overflow-hidden">
               {[['cards', 'QR Cards'], ['list', 'Table List']].map(([k, l]) => (
@@ -779,21 +827,24 @@ export function TablesAdmin({ hotelOverride }) {
         )}
       </div>
 
-      <div className="space-y-1.5">
-        <div className="flex gap-2 overflow-x-auto pb-1">
-          {floors.map(fl => (
-            <button key={fl} className={`px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap border ${floorFilter === fl ? 'bg-brand text-white border-brand' : 'bg-white border-slate-200'}`} onClick={() => setFloorFilter(fl)}>
-              {fl === 'ALL' ? `🏢 All Floors (${tables?.length || 0})` : `🏢 ${fl} (${(tables || []).filter(t => (t.floor || 'Ground Floor') === fl).length})`}
-            </button>
-          ))}
-        </div>
-        <div className="flex gap-2 overflow-x-auto pb-1">
-          {areas.map(a => (
-            <button key={a} className={`px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap border ${areaFilter === a ? 'bg-ink text-white border-ink' : 'bg-white border-slate-200'}`} onClick={() => setAreaFilter(a)}>
-              {a === 'ALL' ? `All Areas (${tables?.length || 0})` : `${a} (${(tables || []).filter(t => (t.area || 'Main Hall') === a).length})`}
-            </button>
-          ))}
-        </div>
+      <div className="card !p-3 flex flex-wrap items-center gap-2">
+        <select className="input !w-auto !min-h-[38px] !py-1.5 text-xs font-semibold" value={floorFilter} onChange={e => setFloorFilter(e.target.value)}>
+          {floors.map(fl => <option key={fl} value={fl}>{fl === 'ALL' ? `All Floors (${tables?.length || 0})` : `${fl} (${(tables || []).filter(t => (t.floor || 'Ground Floor') === fl).length})`}</option>)}
+        </select>
+        <select className="input !w-auto !min-h-[38px] !py-1.5 text-xs font-semibold" value={areaFilter} onChange={e => setAreaFilter(e.target.value)}>
+          {areas.map(a => <option key={a} value={a}>{a === 'ALL' ? `All Areas (${tables?.length || 0})` : `${a} (${(tables || []).filter(t => (t.area || 'Main Hall') === a).length})`}</option>)}
+        </select>
+        <select className="input !w-auto !min-h-[38px] !py-1.5 text-xs font-semibold" value={statusFilter} onChange={e => setStatusFilter(e.target.value)}>
+          <option value="ALL">All Status</option>
+          <option value="ACTIVE">Active Only</option>
+          <option value="BUSY">Occupied / Bill Pending</option>
+          <option value="DISABLED">Disabled Only</option>
+        </select>
+        {(floorFilter !== 'ALL' || areaFilter !== 'ALL' || statusFilter !== 'ALL') && (
+          <button type="button" className="text-xs font-semibold text-brand hover:underline ml-auto" onClick={() => { setFloorFilter('ALL'); setAreaFilter('ALL'); setStatusFilter('ALL'); }}>
+            Reset Filters
+          </button>
+        )}
       </div>
 
       {view === 'cards' ? (
@@ -821,15 +872,15 @@ export function TablesAdmin({ hotelOverride }) {
                   <div className="w-44 h-44 rounded-xl bg-slate-100 grid place-items-center text-xs text-slate-400">Generating QR…</div>
                 )}
                 <div className="grid grid-cols-2 gap-1.5 w-full mt-1">
-                  <a href={url} target="_blank" rel="noreferrer" className="btn btn-primary !py-2 !min-h-[38px] text-xs">📱 Open Menu</a>
-                  <button className="btn btn-ghost !py-2 !min-h-[38px] text-xs" onClick={() => downloadQrCard(t)}>⬇ PNG Card</button>
+                  <a href={url} target="_blank" rel="noreferrer" className="btn btn-primary !py-2 !min-h-[38px] text-xs">Open Menu</a>
+                  <button className="btn btn-ghost !py-2 !min-h-[38px] text-xs" onClick={() => downloadQrCard(t)}><IconDownload className="w-3.5 h-3.5" /> PNG Card</button>
                   <button className="btn btn-ghost !py-1.5 !min-h-[36px] text-xs" onClick={() => { navigator.clipboard?.writeText(url); toast('QR link copied'); }}>Copy Link</button>
                   <button className="btn btn-ghost !py-1.5 !min-h-[36px] text-xs" onClick={() => setEditTable({ id: t.id, number: t.number, floor: t.floor || 'Ground Floor', area: t.area || 'Main Hall' })}>Edit Floor/Area</button>
                 </div>
                 <div className="flex gap-1.5 w-full text-xs pt-1 border-t">
-                  <button className="btn btn-ghost flex-1 !py-1.5 !min-h-[34px] text-xs" onClick={() => confirm('Old printed QR will stop working. Generate a new QR token?') && wrap(() => api(`/api/owner/tables/${t.id}/regenerate-token`, { method: 'POST' }), 'New QR token generated', load)()}>🔄 New QR</button>
+                  <button className="btn btn-ghost flex-1 !py-1.5 !min-h-[34px] text-xs" onClick={() => confirm('Old printed QR will stop working. Generate a new QR token?') && wrap(() => api(`/api/owner/tables/${t.id}/regenerate-token`, { method: 'POST' }), 'New QR token generated', load)()}><IconRefresh className="w-3.5 h-3.5" /> New QR</button>
                   <button className="btn btn-ghost flex-1 !py-1.5 !min-h-[34px] text-xs" onClick={wrap(() => api(`/api/owner/tables/${t.id}`, { method: 'PATCH', body: { is_active: !t.is_active } }), 'Updated', load)}>{t.is_active ? 'Disable' : 'Enable'}</button>
-                  <button className="btn btn-ghost !py-1.5 !min-h-[34px] text-xs text-pend" onClick={() => confirm(`Delete Table ${t.number}?`) && wrap(() => api(`/api/owner/tables/${t.id}`, { method: 'DELETE' }), 'Deleted', load)()}>🗑</button>
+                  <button className="btn btn-ghost !py-1.5 !min-h-[34px] text-xs text-pend" title="Delete table" onClick={() => confirm(`Delete Table ${t.number}?`) && wrap(() => api(`/api/owner/tables/${t.id}`, { method: 'DELETE' }), 'Deleted', load)()}><IconTrash className="w-3.5 h-3.5" /></button>
                 </div>
               </div>
             );
@@ -895,7 +946,7 @@ export function TablesAdmin({ hotelOverride }) {
       )}
 
       {newFloor && (
-        <Modal title="🏢 Add New Floor & Create Tables" onClose={() => setNewFloor(null)}>
+        <Modal title="Add New Floor & Create Tables" onClose={() => setNewFloor(null)}>
           <p className="text-xs text-slate-500 mb-3">Create a new hotel floor and automatically generate ready-to-print table QR codes for it.</p>
           <Field label="Floor Name (choose or type custom)">
             <input className="input" list="new-floor-list" placeholder="e.g. 2nd Floor, 3rd Floor, Rooftop" value={newFloor.floorName} onChange={e => setNewFloor({ ...newFloor, floorName: e.target.value })} />
@@ -947,7 +998,17 @@ export function StaffAdmin({ hotelOverride }) {
   const sub = useAuth(s => s.subscription);
   const [f, setF] = useState({ name: '', email: '', password: '', pin: '', role: 'MANAGER', permissions: { ...ROLE_PRESETS.MANAGER } });
   const [editPerms, setEditPerms] = useState(null);
+  const [staffSearch, setStaffSearch] = useState('');
+  const [roleFilter, setRoleFilter] = useState('ALL');
+  const [activeFilter, setActiveFilter] = useState('ALL');
   const activeStaff = (users || []).filter(u => u.is_active && u.role !== 'OWNER').length;
+  const filteredUsers = (users || []).filter(u => {
+    if (roleFilter !== 'ALL' && u.role !== roleFilter) return false;
+    if (activeFilter === 'ACTIVE' && !u.is_active) return false;
+    if (activeFilter === 'DISABLED' && u.is_active) return false;
+    if (staffSearch && !u.name.toLowerCase().includes(staffSearch.toLowerCase()) && !u.email.toLowerCase().includes(staffSearch.toLowerCase())) return false;
+    return true;
+  });
 
   const setRole = role => setF(prev => ({ ...prev, role, permissions: { ...(ROLE_PRESETS[role] || {}) } }));
 
@@ -990,11 +1051,29 @@ export function StaffAdmin({ hotelOverride }) {
       </div>
 
       <div className="card overflow-x-auto">
-        <h3 className="font-heading font-semibold mb-2">Team &amp; Permissions</h3>
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <h3 className="font-heading font-semibold">Team &amp; Permissions ({filteredUsers.length})</h3>
+          <div className="flex flex-wrap gap-2">
+            <input className="input !w-36 !min-h-[36px] !py-1 text-xs" placeholder="Search staff…" value={staffSearch} onChange={e => setStaffSearch(e.target.value)} />
+            <select className="input !w-32 !min-h-[36px] !py-1 text-xs" value={roleFilter} onChange={e => setRoleFilter(e.target.value)}>
+              <option value="ALL">All Roles</option>
+              <option value="OWNER">Owner</option>
+              <option value="MANAGER">Manager</option>
+              <option value="CASHIER">Cashier</option>
+              <option value="WAITER">Waiter</option>
+              <option value="KITCHEN">Kitchen</option>
+            </select>
+            <select className="input !w-28 !min-h-[36px] !py-1 text-xs" value={activeFilter} onChange={e => setActiveFilter(e.target.value)}>
+              <option value="ALL">All Status</option>
+              <option value="ACTIVE">Active</option>
+              <option value="DISABLED">Disabled</option>
+            </select>
+          </div>
+        </div>
         <table className="w-full zebra">
           <thead><tr><th className="th">Name</th><th className="th">Role</th><th className="th">PIN</th><th /></tr></thead>
           <tbody>
-            {users?.map(u => (
+            {filteredUsers.map(u => (
               <tr key={u.id}>
                 <td className="td">{u.name}<div className="text-xs text-slate-400">{u.email}</div></td>
                 <td className="td"><span className="px-2 py-0.5 rounded bg-slate-100 text-xs font-medium">{u.role}</span></td>
@@ -1070,13 +1149,13 @@ export function BankAdmin() {
       <div className="card bg-gradient-to-r from-emerald-50 to-teal-50 border-emerald-200">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="font-heading font-bold text-lg text-emerald-950">🏦 Hotel Bank Account &amp; Direct Online Payments</h2>
+            <h2 className="font-heading font-bold text-lg text-emerald-950 inline-flex items-center gap-2"><IconBank className="w-5 h-5 text-emerald-700" /> Hotel Bank Account &amp; Direct Online Payments</h2>
             <p className="text-xs text-emerald-800 mt-0.5">
               All customer UPI scans (PhonePe / Google Pay / Paytm) and bill QRs settle <b>directly into your hotel&apos;s linked bank account</b> with zero middleman holding.
             </p>
           </div>
           <div className="px-3 py-1.5 rounded-xl bg-white border border-emerald-200 text-xs font-semibold text-emerald-800">
-            {bank.upi_id ? `✓ Active UPI: ${bank.upi_id}` : '⚠️ UPI ID not linked yet'}
+            {bank.upi_id ? `Active UPI: ${bank.upi_id}` : 'UPI ID not linked yet'}
           </div>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 mt-3 pt-3 border-t border-emerald-200/70 text-xs">
@@ -1338,9 +1417,9 @@ export function Reports() {
           <Field label="From"><input className="input" type="date" value={from} onChange={e => { setPreset('custom'); setFrom(e.target.value); }} /></Field>
           <Field label="To"><input className="input" type="date" value={to} onChange={e => { setPreset('custom'); setTo(e.target.value); }} /></Field>
           <div className="flex flex-wrap gap-2 ml-auto">
-            <button className="btn btn-ghost !min-h-[38px] text-xs" onClick={() => openFile('/api/reports/' + qs('&format=xlsx'), { download: `${rep.split('?')[0]}.xlsx` })}>📊 Excel (.xlsx)</button>
-            <button className="btn btn-ghost !min-h-[38px] text-xs" onClick={() => openFile('/api/reports/' + qs('&format=csv'), { download: `${rep.split('?')[0]}.csv` })}>📄 CSV</button>
-            <button className="btn btn-primary !min-h-[38px] text-xs" onClick={() => openFile('/api/reports/' + qs('&format=pdf'))}>🖨 PDF Report</button>
+            <button className="btn btn-ghost !min-h-[38px] text-xs" onClick={() => openFile('/api/reports/' + qs('&format=xlsx'), { download: `${rep.split('?')[0]}.xlsx` })}><IconDownload className="w-3.5 h-3.5" /> Excel (.xlsx)</button>
+            <button className="btn btn-ghost !min-h-[38px] text-xs" onClick={() => openFile('/api/reports/' + qs('&format=csv'), { download: `${rep.split('?')[0]}.csv` })}><IconDownload className="w-3.5 h-3.5" /> CSV</button>
+            <button className="btn btn-primary !min-h-[38px] text-xs" onClick={() => openFile('/api/reports/' + qs('&format=pdf'))}><IconPrint className="w-3.5 h-3.5" /> PDF Report</button>
           </div>
         </div>
       </div>

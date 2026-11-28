@@ -87,7 +87,7 @@ r.post('/hotels/:id/subscription', validate(z.object({ action: z.enum(['renew', 
   });
   res.json({ ok: true, access: await getHotelAccess(id) });
 }));
-r.get('/payments', ah(async (req, res) => res.json(await q('SELECT sp.*, h.name hotel FROM subscription_payments sp JOIN hotels h ON h.id=sp.hotel_id ORDER BY sp.id DESC LIMIT 200'))));
+r.get('/payments', ah(async (req, res) => res.json(await q('SELECT sp.*, h.name hotel, p.name plan_name FROM subscription_payments sp JOIN hotels h ON h.id=sp.hotel_id LEFT JOIN plans p ON p.id=sp.plan_id ORDER BY sp.id DESC LIMIT 200'))));
 r.get('/stats', ah(async (req, res) => {
   const hotels = await one('SELECT COUNT(*) total, SUM(is_active) active FROM hotels');
   const subs = await q('SELECT status, COUNT(*) n FROM subscriptions GROUP BY status');
