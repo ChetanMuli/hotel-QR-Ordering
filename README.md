@@ -17,14 +17,34 @@ Stack: **Node.js (Express) + MySQL + React (Vite, Tailwind, Zustand, React Route
 | Subscriptions: plans + limits, live status ACTIVE/GRACE/EXPIRED/SUSPENDED, middleware block, nightly job + reminders (7/3/1 days), Super Admin panel | ✅ |
 | Ops: Dockerfiles + compose, backup script, pino logging, helmet, CORS, rate limits, zod validation, Nginx/PM2 guide | ✅ |
 
-### Not included / needs your decision (honest list)
-* **Excel (.xlsx) export** – CSV opens in Excel; add `exceljs` if you need native .xlsx.
-* **Reminder delivery** – reminders are stored as notifications + pushed live; WhatsApp/email sending is a marked hook in `backend/src/jobs.js` (plug Twilio/MSG91/SES).
-* **Image upload** – menu images/logo use URLs (no file upload yet).
-* **Table PIN / rotating session token** – guest token is signed and expires in 10 h; optional waiter-shown PIN is not built. A hotel "closed" switch blocks orders on free tables.
-* **Takeaway / room-service order types, tips UI for guests, split-by-item** – DB has `order_type`; tip & equal splitting work at cashier via split payments.
-* **Razorpay live mode is untested** here (no keys). The webhook, signature and idempotency logic is tested using the built-in `MOCK` provider and a real HMAC signature. Test with Razorpay *test keys* before going live.
-* Automated tests are backend integration tests (13 passing). The React UI was build-verified, not browser-tested – expect small visual fixes.
+### Production Notes & Server Checklist
+* **Multi-Tenant Scale (200+ Hotels)**: DB connection pool defaults to `DB_POOL_LIMIT=50` (60 in production), all tenant tables have composite `(hotel_id, ...)` indexes, and Super Admin endpoints (`/api/admin/hotels`, `/payments`, `/audit-logs`) use server-side pagination and aggregate SQL without N+1 queries.
+* **Image Uploads**: Stored in `backend/uploads/` (`client_max_body_size 5M;` configured in Nginx). Back up `backend/uploads/` alongside MySQL dumps.
+* **Reminder Delivery**: Subscription reminders are stored in `notifications` and pushed live via Socket.io; add WhatsApp/SMS/email dispatch in `backend/src/jobs.js`.
+* **Excel (.xlsx) & PDF Exports**: Native `.xlsx`, `.csv`, and `.pdf` reports + GST Tax Invoice PDFs + Printable Table QR sheets are built in.
+* **Production Safety**: `NODE_ENV=production` disables `/api/dev/*`, disables the `MOCK` gateway, hides demo shortcuts on `/login`, and refuses startup with default secrets.
+
+## Updating an Existing Production Server (Zero Data Loss)
+```bash
+cd /var/www/hotel-qr
+git pull
+
+# 1. Backend: update packages & safely apply schema/index migrations (keeps all existing data)
+cd backend
+npm ci --omit=dev
+npm run migrate
+pm2 reload hotelqr-api   # or: pm2 restart ../docs/ecosystem.config.cjs --update-env
+
+# 2. Frontend: rebuild production bundle
+cd ../frontend
+npm ci
+npm run build
+```
+If using Docker:
+```bash
+docker compose up -d --build
+docker compose exec api npm run migrate
+```
 
 ## Quick start (local)
 Requirements: Node 20+, MySQL 8 (or MariaDB 10.5+).

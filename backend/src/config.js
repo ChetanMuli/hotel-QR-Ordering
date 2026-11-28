@@ -7,8 +7,8 @@ export const config = {
   jwtSecret: env.JWT_SECRET || 'dev-access-secret',
   jwtRefreshSecret: env.JWT_REFRESH_SECRET || 'dev-refresh-secret',
   encKey: env.ENCRYPTION_KEY || 'dev-encryption-key-change-me-please',
-  appUrl: env.APP_URL || 'http://localhost:5173',
-  corsOrigins: (env.CORS_ORIGINS || env.APP_URL || 'http://localhost:5173').split(',').map(s => s.trim()),
+  appUrl: (env.APP_URL || 'http://localhost:5173').replace(/\/+$/, ''),
+  corsOrigins: (env.CORS_ORIGINS || env.APP_URL || 'http://localhost:5173').split(',').map(s => s.trim().replace(/\/+$/, '')),
   superAdmin: { email: env.SUPER_ADMIN_EMAIL || 'super@hotelqr.local', password: env.SUPER_ADMIN_PASSWORD || 'Super@12345' },
 };
 if (config.isProd && /change-me|dev-/.test(config.jwtSecret + config.jwtRefreshSecret + config.encKey)) {

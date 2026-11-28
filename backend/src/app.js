@@ -7,6 +7,7 @@ import cors from 'cors';
 import pino from 'pino';
 import pinoHttp from 'pino-http';
 import { config } from './config.js';
+import { one } from './db.js';
 import { publicLimiter, errorHandler } from './middleware.js';
 import authRoutes from './routes/auth.js';
 import { publicRouter, guestRouter } from './routes/public.js';
@@ -28,7 +29,10 @@ export function createApp() {
   app.use(cors({ origin: (o, cb) => cb(null, !o || config.corsOrigins.includes(o)), credentials: true }));
   app.use(pinoHttp({ logger, autoLogging: { ignore: req => req.url === '/api/health' } }));
   app.use(express.json({ limit: '2mb', verify: (req, _res, buf) => { req.rawBody = buf; } })); // rawBody needed for webhook signature
-  app.get('/api/health', (req, res) => res.json({ ok: true }));
+  app.get('/api/health', async (_req, res) => {
+    try { await one('SELECT 1 ok'); res.json({ ok: true, db: 'up' }); }
+    catch { res.status(503).json({ ok: false, db: 'down' }); }
+  });
   app.use('/api/uploads', express.static(uploadDir, { maxAge: '7d' }));
   app.use('/api/webhooks', webhookRoutes);
   app.use('/api/auth', authRoutes);

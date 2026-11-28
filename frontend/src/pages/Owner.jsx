@@ -147,12 +147,13 @@ export function MenuAdmin() {
 
   const openEditItem = i => {
     const half = i.options?.find(o => o.type === 'VARIANT' && o.name === 'Half');
-    const ml30 = i.options?.find(o => o.type === 'VARIANT' && /30\s*ml/i.test(o.name));
-    const ml60 = i.options?.find(o => o.type === 'VARIANT' && /60\s*ml/i.test(o.name));
-    const ml90 = i.options?.find(o => o.type === 'VARIANT' && /90\s*ml/i.test(o.name));
+    const ml30 = i.options?.find(o => o.type === 'VARIANT' && /\b30\s*ml\b/i.test(o.name));
+    const ml60 = i.options?.find(o => o.type === 'VARIANT' && /\b60\s*ml\b/i.test(o.name));
+    const ml90 = i.options?.find(o => o.type === 'VARIANT' && /\b90\s*ml\b/i.test(o.name));
+    const ml180 = i.options?.find(o => o.type === 'VARIANT' && /\b180\s*ml\b|quarter|qtr/i.test(o.name));
     const mlBottle = i.options?.find(o => o.type === 'VARIANT' && /bottle|750/i.test(o.name));
     const catObj = cats?.find(c => c.id === i.category_id);
-    const isAlcohol = !!(ml30 || ml60 || ml90) || (catObj?.station === 'BAR' && /alcohol|bar|whisky|rum|vodka|gin|beer|wine|scotch|tequila/i.test(`${catObj?.name} ${i.name}`));
+    const isAlcohol = !!(ml30 || ml60 || ml90 || ml180) || (catObj?.station === 'BAR' && /alcohol|bar|whisky|rum|vodka|gin|beer|wine|scotch|tequila/i.test(`${catObj?.name} ${i.name}`));
     const isSoftDrink = !isAlcohol && (catObj?.station === 'BAR' || /juice|cold|soda|shake|lassi|chaas|coffee|tea|mocktail/i.test(`${catObj?.name} ${i.name}`));
     setShowLangs(!!(i.name_mr || i.name_hi));
     setEdit({
@@ -163,10 +164,11 @@ export function MenuAdmin() {
       item_kind: isAlcohol ? 'ALCOHOL' : isSoftDrink ? 'SOFT_DRINK' : 'FOOD',
       has_half_full: !!half,
       half_price: half ? +(i.price + half.price_delta).toFixed(2) : Math.round(i.price * 0.65),
-      has_ml: !!(ml30 || ml60 || ml90),
+      has_ml: !!(ml30 || ml60 || ml90 || ml180),
       price_30ml: ml30 ? +(i.price + ml30.price_delta).toFixed(2) : Math.round(i.price * 0.6),
       price_60ml: ml60 ? +(i.price + ml60.price_delta).toFixed(2) : i.price,
       price_90ml: ml90 ? +(i.price + ml90.price_delta).toFixed(2) : '',
+      price_180ml: ml180 ? +(i.price + ml180.price_delta).toFixed(2) : '',
       price_bottle: mlBottle ? +(i.price + mlBottle.price_delta).toFixed(2) : '',
     });
   };
@@ -174,7 +176,9 @@ export function MenuAdmin() {
   const saveItem = async () => {
     if (!edit.name?.trim()) { toast('Dish / Drink name is required', 'error'); return; }
     try {
-      const basePrice = edit.item_kind === 'ALCOHOL' && edit.has_ml && +edit.price_60ml > 0 ? +edit.price_60ml : +edit.price;
+      const basePrice = edit.item_kind === 'ALCOHOL' && edit.has_ml && (+edit.price_60ml > 0 || +edit.price_30ml > 0)
+        ? (+edit.price_60ml > 0 ? +edit.price_60ml : +edit.price_30ml)
+        : +edit.price;
       const body = {
         category_id: edit.category_id,
         name: edit.name.trim(),
@@ -198,6 +202,7 @@ export function MenuAdmin() {
         if (+edit.price_30ml > 0) variants.push({ name: '30 ml', price: +edit.price_30ml });
         if (+edit.price_60ml > 0) variants.push({ name: '60 ml', price: +edit.price_60ml });
         if (edit.price_90ml !== '' && +edit.price_90ml > 0) variants.push({ name: '90 ml', price: +edit.price_90ml });
+        if (edit.price_180ml !== '' && +edit.price_180ml > 0) variants.push({ name: '180 ml', price: +edit.price_180ml });
         if (edit.price_bottle !== '' && +edit.price_bottle > 0) variants.push({ name: 'Full Bottle', price: +edit.price_bottle });
         await api(`/api/owner/items/${itemId}/variants`, { method: 'PUT', body: { variants } });
       } else if (edit.item_kind === 'FOOD' && (edit.has_half_full || edit.options?.some(o => o.type === 'VARIANT' && ['Half', 'Full'].includes(o.name)))) {
@@ -297,7 +302,7 @@ export function MenuAdmin() {
                 is_available: true, sort_order: 0,
                 item_kind: isAlc ? 'ALCOHOL' : isBarCat ? 'SOFT_DRINK' : 'FOOD',
                 has_half_full: false, half_price: 100,
-                has_ml: isAlc, price_30ml: 140, price_60ml: 240, price_90ml: '', price_bottle: '',
+                has_ml: isAlc, price_30ml: 140, price_60ml: 240, price_90ml: 340, price_180ml: 640, price_bottle: '',
               });
             }}>+ Dish / Drink</button>
           </div>
@@ -478,15 +483,37 @@ export function MenuAdmin() {
 
           {edit.item_kind === 'ALCOHOL' ? (
             <div className="rounded-xl bg-purple-50/70 border border-purple-200 p-3 mb-3 space-y-2.5">
-              <label className="flex items-center gap-2 text-sm font-semibold text-purple-950 cursor-pointer">
-                <input type="checkbox" checked={!!edit.has_ml} onChange={e => setEdit({ ...edit, has_ml: e.target.checked })} />
-                Enable Peg / ml Sizing (30 ml / 60 ml / 90 ml / Bottle)
-              </label>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="flex items-center gap-2 text-sm font-semibold text-purple-950 cursor-pointer">
+                  <input type="checkbox" checked={!!edit.has_ml} onChange={e => setEdit({ ...edit, has_ml: e.target.checked })} />
+                  Peg / Bar Measures (30 / 60 / 90 / 180 ml)
+                </label>
+                {edit.has_ml && +edit.price_30ml > 0 && (
+                  <button
+                    type="button"
+                    className="text-[11px] font-semibold text-purple-700 hover:underline"
+                    onClick={() => {
+                      const p30 = Math.round(+edit.price_30ml || 150);
+                      setEdit({
+                        ...edit,
+                        price_30ml: p30,
+                        price_60ml: Math.round(p30 * 1.7),
+                        price_90ml: Math.round(p30 * 2.4),
+                        price_180ml: Math.round(p30 * 4.5),
+                        price: Math.round(p30 * 1.7),
+                      });
+                    }}
+                  >
+                    Auto-calc from 30 ml
+                  </button>
+                )}
+              </div>
               {edit.has_ml ? (
-                <div className="grid grid-cols-2 gap-2">
-                  <Field label="30 ml Rate (₹)"><input className="input !bg-white !min-h-[38px]" type="number" min="0" value={edit.price_30ml} onChange={e => setEdit({ ...edit, price_30ml: e.target.value })} /></Field>
-                  <Field label="60 ml Rate (₹)"><input className="input !bg-white !min-h-[38px]" type="number" min="0" value={edit.price_60ml} onChange={e => setEdit({ ...edit, price_60ml: e.target.value, price: +e.target.value })} /></Field>
-                  <Field label="90 ml Rate (Optional ₹)"><input className="input !bg-white !min-h-[38px]" type="number" min="0" placeholder="Optional" value={edit.price_90ml} onChange={e => setEdit({ ...edit, price_90ml: e.target.value })} /></Field>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                  <Field label="30 ml (Small Peg ₹)"><input className="input !bg-white !min-h-[38px]" type="number" min="0" value={edit.price_30ml} onChange={e => setEdit({ ...edit, price_30ml: e.target.value })} /></Field>
+                  <Field label="60 ml (Large Peg ₹)"><input className="input !bg-white !min-h-[38px]" type="number" min="0" value={edit.price_60ml} onChange={e => setEdit({ ...edit, price_60ml: e.target.value, price: +e.target.value })} /></Field>
+                  <Field label="90 ml Rate (₹)"><input className="input !bg-white !min-h-[38px]" type="number" min="0" placeholder="e.g. 360" value={edit.price_90ml} onChange={e => setEdit({ ...edit, price_90ml: e.target.value })} /></Field>
+                  <Field label="180 ml (Quarter ₹)"><input className="input !bg-white !min-h-[38px]" type="number" min="0" placeholder="e.g. 680" value={edit.price_180ml ?? ''} onChange={e => setEdit({ ...edit, price_180ml: e.target.value })} /></Field>
                   <Field label="Full Bottle (Optional ₹)"><input className="input !bg-white !min-h-[38px]" type="number" min="0" placeholder="Optional" value={edit.price_bottle} onChange={e => setEdit({ ...edit, price_bottle: e.target.value })} /></Field>
                 </div>
               ) : (

@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { api, errMsg } from '../api.js';
 import { useAuth } from '../store.js';
 import { Field } from '../ui.jsx';
-import { IconUtensils, IconWine } from '../Icons.jsx';
+import { IconQr, IconUtensils, IconWine } from '../Icons.jsx';
 
 const PIN_MAP = { 'demo-hotel': '1234', 'sahyadri-bar': '2222', 'royal-spice': '3333', 'coastal-bay': '4444' };
 
@@ -17,8 +17,10 @@ export default function Login({ home }) {
 
   useEffect(() => {
     api('/api/dev/demo-info').then(d => {
-      setDemo(d);
-      if (d?.hotel?.slug) setSelectedSlug(d.hotel.slug);
+      if (d?.hotels?.length || d?.hotel) {
+        setDemo(d);
+        if (d?.hotel?.slug) setSelectedSlug(d.hotel.slug);
+      }
     }).catch(() => {});
   }, []);
 
@@ -35,22 +37,23 @@ export default function Login({ home }) {
     doLogin(mode === 'email' ? '/api/auth/login' : '/api/auth/pin-login', mode === 'email' ? { email: f.email, password: f.password } : { slug: f.slug, pin: f.pin });
   };
 
+  const showDemo = !!(demo && (demo.hotels?.length || demo.hotel));
   const activeHotel = demo?.hotels?.find(h => h.slug === selectedSlug) || demo?.hotel;
   const suffix = selectedSlug === 'demo-hotel' ? 'demo.local' : `${selectedSlug}.local`;
   const ownerEmail = activeHotel?.ownerEmail || `owner@${suffix}`;
-  const roles = [
+  const roles = showDemo ? [
     { role: 'Hotel Owner', desc: 'Menu, Tables & QR, Areas, Staff, Reports', email: ownerEmail, password: 'Demo@12345', badge: 'OWNER' },
     { role: 'Manager', desc: 'Floor Map by Area, Pending Bills, Void/Merge', email: `manager@${suffix}`, password: 'Demo@12345', badge: 'MANAGER' },
     { role: 'Cashier', desc: 'Billing Counter, Cash/UPI, Split Pay, Print', email: `cashier@${suffix}`, password: 'Demo@12345', badge: 'CASHIER' },
     { role: 'Kitchen / Bar', desc: 'Live KOT Screen, Bar Station, Out of Stock', email: `kitchen@${suffix}`, password: 'Demo@12345', badge: 'KITCHEN' },
     { role: 'Waiter', desc: 'Table Orders, Waiter & Cash Calls', email: `waiter@${suffix}`, password: 'Demo@12345', badge: 'WAITER' },
     { role: 'Super Admin', desc: 'Create Hotels, Bar Toggle, Plans, Renewals', email: 'super@hotelqr.local', password: 'Super@12345', badge: 'SUPER' },
-  ];
+  ] : [];
 
   return (
     <div className="min-h-screen flex items-center justify-center p-4 md:p-8 bg-soft relative overflow-hidden">
-      <div className="w-full max-w-5xl grid md:grid-cols-12 gap-6 items-start relative z-10">
-        <form onSubmit={submit} className="md:col-span-5 card !p-6 shadow-card">
+      <div className={`w-full ${showDemo ? 'max-w-5xl grid md:grid-cols-12 gap-6 items-start' : 'max-w-md'} relative z-10`}>
+        <form onSubmit={submit} className={`${showDemo ? 'md:col-span-5' : ''} card !p-6 shadow-card`}>
           <div className="text-center mb-5">
             <div className="mx-auto w-14 h-14 rounded-2xl bg-gradient-to-br from-orange-500 to-orange-600 grid place-items-center text-white mb-3 shadow-sm">
               <IconUtensils className="w-7 h-7" />
@@ -74,85 +77,92 @@ export default function Login({ home }) {
             <Field label="Email"><input className="input" type="email" autoComplete="username" value={f.email} onChange={e => setF({ ...f, email: e.target.value })} required /></Field>
             <Field label="Password"><input className="input" type="password" autoComplete="current-password" value={f.password} onChange={e => setF({ ...f, password: e.target.value })} required /></Field>
           </> : <>
-            <Field label="Restaurant ID (slug)"><input className="input" placeholder="demo-hotel" value={f.slug} onChange={e => setF({ ...f, slug: e.target.value })} required /></Field>
-            <Field label="PIN"><input className="input" inputMode="numeric" type="password" maxLength={6} placeholder="1234" value={f.pin} onChange={e => setF({ ...f, pin: e.target.value })} required /></Field>
-            <button type="button" className="btn btn-ghost w-full mb-3 text-xs" disabled={busy} onClick={() => {
-              const p = PIN_MAP[selectedSlug] || '1234';
-              setF({ ...f, slug: selectedSlug, pin: p });
-              doLogin('/api/auth/pin-login', { slug: selectedSlug, pin: p });
-            }}>
-              Quick Demo PIN Login ({selectedSlug} · {PIN_MAP[selectedSlug] || '1234'})
-            </button>
+            <Field label="Restaurant ID (slug)"><input className="input" placeholder="hotel-slug" value={f.slug} onChange={e => setF({ ...f, slug: e.target.value })} required /></Field>
+            <Field label="PIN"><input className="input" inputMode="numeric" type="password" maxLength={6} placeholder="PIN" value={f.pin} onChange={e => setF({ ...f, pin: e.target.value })} required /></Field>
+            {showDemo && (
+              <button type="button" className="btn btn-ghost w-full mb-3 text-xs" disabled={busy} onClick={() => {
+                const p = PIN_MAP[selectedSlug] || '1234';
+                setF({ ...f, slug: selectedSlug, pin: p });
+                doLogin('/api/auth/pin-login', { slug: selectedSlug, pin: p });
+              }}>
+                Quick Demo PIN Login ({selectedSlug} · {PIN_MAP[selectedSlug] || '1234'})
+              </button>
+            )}
           </>}
           {err && <p className="text-red-600 text-xs font-medium bg-red-50 border border-red-200 rounded-lg px-3 py-2 mb-3">{err}</p>}
           <button className="btn btn-primary w-full" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
         </form>
 
-        <div className="md:col-span-7 space-y-4">
-          <div className="card !p-5">
-            <div className="flex items-center justify-between gap-2 mb-3">
-              <div>
-                <h2 className="font-heading font-semibold text-base text-ink">Quick Demo Workspace</h2>
-                <p className="text-xs text-slate-500">Pick a restaurant below and launch any role in 1 click</p>
+        {showDemo && (
+          <div className="md:col-span-7 space-y-4">
+            <div className="card !p-5">
+              <div className="flex items-center justify-between gap-2 mb-3">
+                <div>
+                  <h2 className="font-heading font-semibold text-base text-ink">Quick Demo Workspace</h2>
+                  <p className="text-xs text-slate-500">Pick a restaurant below and launch any role in 1 click</p>
+                </div>
+                <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-orange-50 border border-orange-200 text-brand font-semibold">Live Demo</span>
               </div>
-              <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-orange-50 border border-orange-200 text-brand font-semibold">Live Demo</span>
-            </div>
 
-            {demo?.hotels?.length > 1 && (
-              <div className="flex gap-1.5 overflow-x-auto pb-2 mb-3">
-                {demo.hotels.map(h => (
+              {demo?.hotels?.length > 1 && (
+                <div className="flex gap-1.5 overflow-x-auto pb-2 mb-3">
+                  {demo.hotels.map(h => (
+                    <button
+                      key={h.id}
+                      type="button"
+                      onClick={() => setSelectedSlug(h.slug)}
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap border transition ${selectedSlug === h.slug ? 'bg-orange-50 text-brand border-brand' : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'}`}
+                    >
+                      {h.has_bar ? <IconWine className="w-3.5 h-3.5" /> : <IconUtensils className="w-3.5 h-3.5" />}
+                      <span>{h.name}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {roles.map(a => (
                   <button
-                    key={h.id}
+                    key={a.badge}
                     type="button"
-                    onClick={() => setSelectedSlug(h.slug)}
-                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap border transition ${selectedSlug === h.slug ? 'bg-orange-50 text-brand border-brand' : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'}`}
+                    disabled={busy}
+                    onClick={() => { setMode('email'); setF({ ...f, email: a.email, password: a.password }); doLogin('/api/auth/login', { email: a.email, password: a.password }); }}
+                    className="text-left rounded-xl border border-slate-200 hover:border-brand hover:bg-orange-50/40 p-3 transition group"
                   >
-                    {h.has_bar ? <IconWine className="w-3.5 h-3.5" /> : <IconUtensils className="w-3.5 h-3.5" />}
-                    <span>{h.name}</span>
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="font-semibold text-sm text-ink group-hover:text-brand">{a.role}</span>
+                      <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-slate-100 text-slate-600">{a.badge}</span>
+                    </div>
+                    <div className="text-[11px] text-slate-500 mt-1 leading-snug">{a.desc}</div>
                   </button>
                 ))}
               </div>
-            )}
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              {roles.map(a => (
-                <button
-                  key={a.badge}
-                  type="button"
-                  disabled={busy}
-                  onClick={() => { setMode('email'); setF({ ...f, email: a.email, password: a.password }); doLogin('/api/auth/login', { email: a.email, password: a.password }); }}
-                  className="text-left rounded-xl border border-slate-200 hover:border-brand hover:bg-orange-50/40 p-3 transition group"
-                >
-                  <div className="flex items-center justify-between gap-1">
-                    <span className="font-semibold text-sm text-ink group-hover:text-brand">{a.role}</span>
-                    <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-slate-100 text-slate-600">{a.badge}</span>
-                  </div>
-                  <div className="text-[11px] text-slate-500 mt-1 leading-snug">{a.desc}</div>
-                </button>
-              ))}
             </div>
-          </div>
 
-          {activeHotel?.tables?.length > 0 && (
-            <div className="card !p-5">
-              <h3 className="font-heading font-semibold text-sm text-ink mb-1">📱 Guest Table QR Preview · {activeHotel.name}</h3>
-              <p className="text-xs text-slate-500 mb-3">Scan or click any table below to experience the Dine-In QR menu, cart &amp; PhonePe/UPI billing:</p>
-              <div className="flex flex-wrap gap-2">
-                {activeHotel.tables.map(t => (
-                  <a
-                    key={t.id}
-                    href={`/t/${activeHotel.slug}/${t.qr_token}`}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="btn btn-ghost !py-1.5 !px-3 !min-h-[36px] text-xs"
-                  >
-                    🪑 T{t.number} · {t.area || 'Main Hall'}
-                  </a>
-                ))}
+            {activeHotel?.tables?.length > 0 && (
+              <div className="card !p-5">
+                <h3 className="font-heading font-semibold text-sm text-ink mb-1 flex items-center gap-1.5">
+                  <IconQr className="w-4 h-4 text-brand" />
+                  <span>Guest Table QR Preview · {activeHotel.name}</span>
+                </h3>
+                <p className="text-xs text-slate-500 mb-3">Scan or click any table below to experience the Dine-In QR menu, cart &amp; UPI billing:</p>
+                <div className="flex flex-wrap gap-2">
+                  {activeHotel.tables.map(t => (
+                    <a
+                      key={t.id}
+                      href={`/t/${activeHotel.slug}/${t.qr_token}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="btn btn-ghost !py-1.5 !px-3 !min-h-[36px] text-xs"
+                    >
+                      T{t.number} · {t.area || 'Main Hall'}
+                    </a>
+                  ))}
+                </div>
               </div>
-            </div>
-          )}
-        </div>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

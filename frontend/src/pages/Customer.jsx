@@ -20,6 +20,20 @@ function readSaved(key) {
   try { return JSON.parse(localStorage.getItem(key) || 'null') || {}; } catch { return {}; }
 }
 
+const variantRank = name => {
+  const n = String(name || '').toLowerCase();
+  const ml = n.match(/(\d+)\s*ml/);
+  if (ml) return Number(ml[1]);
+  if (n.includes('half')) return 1001;
+  if (n.includes('full')) return 1002;
+  if (n.includes('pint')) return 1003;
+  if (n.includes('glass')) return 1004;
+  if (n.includes('bottle')) return 2000;
+  if (n.includes('tower')) return 3000;
+  return 5000;
+};
+const sortVariants = list => [...(list || [])].sort((a, b) => variantRank(a.name) - variantRank(b.name) || a.price_delta - b.price_delta);
+
 const CatIcon = ({ cat, className = 'w-6 h-6 text-slate-700' }) => {
   const n = (cat?.name || '').toLowerCase();
   if (cat?.station === 'BAR' || n.includes('bar') || n.includes('drink') || n.includes('beer') || n.includes('mocktail') || n.includes('alcohol')) return <IconWine className={className} />;
@@ -37,6 +51,7 @@ export default function Customer() {
   const [lang, setLang] = useState(localStorage.getItem('lang') || 'en');
   const t = L[lang] || L.en;
   const [tab, setTab] = useState(initial.tab || 'home');
+  const [orderSubTab, setOrderSubTab] = useState('live');
   const [cart, setCart] = useState(Array.isArray(initial.cart) ? initial.cart : []);
   const [orderNotes, setOrderNotes] = useState(initial.orderNotes || '');
   const [cashRequested, setCashRequested] = useState(!!initial.cashRequested);
@@ -421,50 +436,61 @@ export default function Customer() {
 
   return (
     <div className={`min-h-screen bg-[#F4F6FA] max-w-xl md:max-w-3xl lg:max-w-5xl mx-auto flex flex-col relative ${cartCount > 0 && (tab === 'menu' || tab === 'home') ? 'pb-44 md:pb-32' : 'pb-24'}`}>
-      {/* HOME WELCOME TAB (Clean Executive Hospitality Design, No Popular Picks Clutter) */}
+      {/* HOME WELCOME TAB (Executive Dark Slate Header Backdrop + Warm Tinted Canvas) */}
       {tab === 'home' ? (
-        <div className="min-h-screen flex flex-col justify-between relative overflow-hidden bg-gradient-to-b from-slate-50 via-[#F4F6FA] to-[#EBF0F7] px-4 md:px-6 py-5 pb-28">
-          {/* Top Bar */}
-          <div className="flex items-center justify-between relative z-10">
-            <span className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white border border-slate-200/90 text-xs font-semibold text-ink shadow-sm">
-              <span className="w-2 h-2 rounded-full bg-emerald-500" />
-              <span>{t.table} {data.table.number}{data.table.floor ? ` · ${data.table.floor}` : ''}</span>
-            </span>
-            {data.hotel.multiLanguage && (
-              <select className="text-xs border border-slate-200 rounded-xl px-2.5 py-1.5 bg-white text-ink shadow-sm font-medium" value={lang} onChange={e => { setLang(e.target.value); localStorage.setItem('lang', e.target.value); }}>
-                <option value="en">EN</option>
-                <option value="mr">मराठी</option>
-                <option value="hi">हिन्दी</option>
-              </select>
-            )}
-          </div>
+        <div className="min-h-screen flex flex-col justify-between bg-[#EAEFF6] pb-28">
+          <div>
+            {/* Rich Dark Slate Top Hospitality Hero Banner */}
+            <div className="bg-gradient-to-br from-slate-900 via-[#162033] to-slate-900 text-white px-4 md:px-6 pt-5 pb-24 relative overflow-hidden">
+              <svg className="pointer-events-none absolute -right-10 -top-10 w-64 h-64 text-white/[0.04]" viewBox="0 0 200 200" fill="none">
+                <circle cx="100" cy="100" r="80" stroke="currentColor" strokeWidth="2" />
+                <circle cx="100" cy="100" r="55" stroke="currentColor" strokeWidth="1.5" />
+                <circle cx="100" cy="100" r="30" stroke="currentColor" strokeWidth="1.5" />
+              </svg>
 
-          <div className="relative z-10 my-auto py-4 max-w-md md:max-w-2xl mx-auto w-full space-y-4">
-            {/* Primary Restaurant Card */}
-            <div className="rounded-3xl bg-white border border-slate-200/80 shadow-[0_12px_36px_rgba(15,23,42,0.07)] overflow-hidden">
-              <div className="h-2 bg-gradient-to-r from-brand via-orange-400 to-amber-400" />
-              <div className="p-6 md:p-8 text-center space-y-4">
+              <div className="flex items-center justify-between relative z-10 max-w-md md:max-w-2xl mx-auto">
+                <span className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/10 border border-white/15 backdrop-blur-md text-xs font-semibold text-white">
+                  <span className="w-2 h-2 rounded-full bg-emerald-400" />
+                  <span>{t.table} {data.table.number}{data.table.floor ? ` · ${data.table.floor}` : ''}</span>
+                </span>
+                {data.hotel.multiLanguage && (
+                  <select className="text-xs border border-white/20 rounded-xl px-2.5 py-1.5 bg-white/10 text-white backdrop-blur-md font-medium [&>option]:text-ink" value={lang} onChange={e => { setLang(e.target.value); localStorage.setItem('lang', e.target.value); }}>
+                    <option value="en">EN</option>
+                    <option value="mr">मराठी</option>
+                    <option value="hi">हिन्दी</option>
+                  </select>
+                )}
+              </div>
+
+              <div className="relative z-10 max-w-md md:max-w-2xl mx-auto text-center pt-6">
+                <div className="text-[11px] uppercase tracking-[0.22em] text-orange-300 font-semibold">Digital Dine-In Experience</div>
+                <p className="text-xs text-slate-300 mt-1">Freshly prepared · Live order tracking · Contactless payment</p>
+              </div>
+            </div>
+
+            {/* Overlapping Elevated Restaurant Card */}
+            <div className="px-4 md:px-6 -mt-14 relative z-10 max-w-md md:max-w-2xl mx-auto space-y-4">
+              <div className="rounded-3xl bg-white border border-slate-200/80 shadow-[0_14px_38px_rgba(15,23,42,0.10)] p-6 md:p-8 text-center space-y-4">
                 {data.hotel.logoUrl ? (
-                  <img src={data.hotel.logoUrl} alt="" className="w-20 h-20 rounded-2xl object-cover mx-auto shadow-md border border-slate-100" />
+                  <img src={data.hotel.logoUrl} alt="" className="w-20 h-20 rounded-2xl object-cover mx-auto shadow-md border-2 border-white ring-1 ring-slate-200 -mt-12 bg-white" />
                 ) : (
-                  <div className="w-20 h-20 rounded-2xl mx-auto bg-gradient-to-br from-slate-800 to-slate-900 text-white grid place-items-center shadow-md">
-                    <IconUtensils className="w-9 h-9 text-orange-400" />
+                  <div className="w-20 h-20 rounded-2xl mx-auto bg-gradient-to-br from-brand to-orange-600 text-white grid place-items-center shadow-lg border-4 border-white -mt-12">
+                    <IconUtensils className="w-9 h-9 text-white" />
                   </div>
                 )}
 
                 <div className="space-y-1">
-                  <div className="text-[11px] uppercase tracking-[0.2em] text-brand font-semibold">Digital Dine-In Menu</div>
                   <h1 className="font-heading text-2xl font-bold text-ink leading-tight">{data.hotel.name}</h1>
                   {data.hotel.address && <p className="text-xs text-slate-500">{data.hotel.address}</p>}
                 </div>
 
-                <div className="inline-flex flex-wrap items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-slate-50 border border-slate-200/80 text-xs font-semibold text-slate-700">
+                <div className="inline-flex flex-wrap items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-slate-100/90 border border-slate-200/70 text-xs font-semibold text-slate-700">
                   <span>{t.table} {data.table.number}</span>
                   {data.table.floor && <span>· {data.table.floor}</span>}
                   {data.table.area && <span>· {data.table.area}</span>}
                 </div>
 
-                <div className="pt-2 space-y-2.5">
+                <div className="pt-1 space-y-2.5">
                   <button
                     type="button"
                     onClick={() => setTab('menu')}
@@ -505,24 +531,24 @@ export default function Customer() {
                   </div>
                 </div>
               </div>
-            </div>
 
-            {/* Subtle 3-Column Service Info Strip */}
-            <div className="grid grid-cols-3 gap-2">
-              {[
-                ['1. Browse & Order', `${data.menu.length} Categories`],
-                ['2. Live Kitchen', 'Real-time updates'],
-                ['3. Easy Pay', data.hotel.upiId ? 'UPI & Cash' : 'Counter Pay'],
-              ].map(([h1, sub]) => (
-                <div key={h1} className="rounded-2xl bg-white/90 border border-slate-200/75 p-3 text-center shadow-sm">
-                  <div className="text-[11px] font-bold text-ink">{h1}</div>
-                  <div className="text-[10px] text-slate-500 mt-0.5">{sub}</div>
-                </div>
-              ))}
+              {/* 3-Column Service Info Cards */}
+              <div className="grid grid-cols-3 gap-2.5">
+                {[
+                  ['1. Browse Menu', `${data.menu.length} Categories`],
+                  ['2. Live Kitchen', 'Real-time status'],
+                  ['3. Quick Pay', data.hotel.upiId ? 'UPI & Cash' : 'Counter Pay'],
+                ].map(([h1, sub]) => (
+                  <div key={h1} className="rounded-2xl bg-white border border-slate-200/80 p-3 text-center shadow-sm">
+                    <div className="text-[11px] font-bold text-ink">{h1}</div>
+                    <div className="text-[10px] text-slate-500 mt-0.5">{sub}</div>
+                  </div>
+                ))}
+              </div>
             </div>
           </div>
 
-          <div className="relative z-10 pt-2 text-[11px] text-slate-500 flex items-center justify-center gap-1.5">
+          <div className="relative z-10 pt-5 text-[11px] text-slate-500 flex items-center justify-center gap-1.5">
             <img src="/kairoedge-logo.jpg" alt="" className="w-4 h-4 rounded-full object-cover border border-slate-300" />
             <span>Powered by <b className="text-slate-700">KairoEdge Technologies Pvt Ltd</b></span>
           </div>
@@ -803,22 +829,40 @@ export default function Customer() {
                           {c.items.map(i => {
                             const qty = itemQtyInCart(i.id);
                             const hasOpts = i.options?.length > 0;
-                            const variants = i.options?.filter(o => o.type === 'VARIANT') || [];
+                            const variants = sortVariants(i.options?.filter(o => o.type === 'VARIANT'));
                             const minPrice = variants.length ? Math.min(...variants.map(v => i.price + v.price_delta)) : i.price;
+                            const isBarMl = variants.some(v => /\d+\s*ml/i.test(v.name));
                             const fallbackImg = c.station === 'BAR' ? '/dishes/default-bar.svg' : '/dishes/default-food.svg';
                             return (
                               <div key={i.id} className={`py-3.5 md:p-3.5 md:rounded-2xl md:border md:border-slate-200/80 md:bg-slate-50/40 flex items-center justify-between gap-3 ${!i.is_available ? 'opacity-50' : ''}`}>
-                                <div className="flex-1 min-w-0 space-y-1">
+                                <div className="flex-1 min-w-0 space-y-1.5">
                                   <div className="flex items-center gap-1.5 flex-wrap">
                                     <VegDot veg={i.is_veg} />
                                     {!!i.is_bestseller && <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200">★ Bestseller</span>}
                                     {i.spice_level && <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-red-50 text-red-600">{i.spice_level}</span>}
                                   </div>
                                   <div className="font-medium text-[15px] text-ink leading-snug">{name(i)}</div>
-                                  <div className="text-sm font-semibold text-ink">
-                                    {variants.length ? `₹${Number(minPrice).toFixed(2)}` : `₹${Number(i.price).toFixed(2)}`}
-                                    {hasOpts && <span className="text-[11px] font-normal text-slate-400 ml-1.5">{variants.length ? variants.map(v => v.name).join(' / ') : t.customizable}</span>}
-                                  </div>
+                                  {isBarMl ? (
+                                    <div className="flex flex-wrap gap-1.5 pt-0.5">
+                                      {variants.map(v => (
+                                        <button
+                                          key={v.id}
+                                          type="button"
+                                          disabled={!i.is_available || !data.orderingEnabled || sess?.locked}
+                                          onClick={() => setPick({ item: i, variantId: v.id })}
+                                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-slate-50 hover:bg-purple-50 border border-slate-200 hover:border-purple-300 text-[11px] font-medium text-ink transition disabled:opacity-50"
+                                        >
+                                          <span className="text-slate-500">{v.name}</span>
+                                          <span className="font-bold text-ink">₹{Math.round(i.price + v.price_delta)}</span>
+                                        </button>
+                                      ))}
+                                    </div>
+                                  ) : (
+                                    <div className="text-sm font-semibold text-ink">
+                                      {variants.length ? `₹${Number(minPrice).toFixed(2)}` : `₹${Number(i.price).toFixed(2)}`}
+                                      {hasOpts && <span className="text-[11px] font-normal text-slate-400 ml-1.5">{variants.length ? variants.map(v => v.name).join(' / ') : t.customizable}</span>}
+                                    </div>
+                                  )}
                                   {i.description && <p className="text-xs text-slate-500 line-clamp-2">{i.description}</p>}
                                 </div>
 
@@ -869,13 +913,15 @@ export default function Customer() {
             </div>
           )}
 
-          {/* ORDERS TAB (2 Clear Sections: Live Kitchen Progress + Complete Table Summary) */}
+          {/* ORDERS TAB (Dedicated Segmented Sections: Live Orders | Order History) */}
           {tab === 'orders' && (() => {
             const allOrdered = (sess?.orders || []).flatMap(o => o.items.map(i => ({ ...i, orderId: o.id, createdAt: o.createdAt, source: o.source })));
             const liveItems = allOrdered.filter(i => ['NEW', 'PREPARING', 'READY'].includes(i.status));
-            const completedItems = allOrdered.filter(i => ['SERVED', 'CANCELLED'].includes(i.status));
+            const historyOrders = (sess?.orders || []).slice().reverse();
+            const servedQty = allOrdered.filter(i => i.status === 'SERVED').reduce((a, i) => a + i.qty, 0);
+            const liveQty = liveItems.reduce((a, i) => a + i.qty, 0);
             return (
-              <div className="px-3.5 pt-4 space-y-4 flex-1">
+              <div className="px-3.5 pt-4 space-y-3.5 flex-1">
                 {!sess?.orders?.length ? (
                   <div className="card min-h-[58vh] flex flex-col items-center justify-center text-center px-4 space-y-3">
                     <svg className="w-36 h-36" viewBox="0 0 140 140" fill="none">
@@ -889,64 +935,95 @@ export default function Customer() {
                   </div>
                 ) : (
                   <>
-                    {/* Top 3-Stat Overview Strip */}
-                    <div className="grid grid-cols-3 gap-2.5">
-                      <div className="card !p-3">
-                        <div className="text-[11px] text-slate-500">In Kitchen</div>
-                        <div className="font-heading font-bold text-lg text-brand">{liveItems.reduce((a, i) => a + i.qty, 0)}</div>
+                    {/* Clean Segmented Switcher: Live Orders vs Separate Order History */}
+                    <div className="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-white border border-slate-200 shadow-sm">
+                      <button
+                        type="button"
+                        onClick={() => setOrderSubTab('live')}
+                        className={`py-2.5 px-3 rounded-xl text-xs font-semibold transition flex items-center justify-center gap-1.5 ${
+                          orderSubTab === 'live' ? 'bg-brand text-white shadow-sm' : 'text-slate-600 hover:bg-slate-50'
+                        }`}
+                      >
+                        <span className={`w-2 h-2 rounded-full ${orderSubTab === 'live' ? 'bg-white' : liveQty > 0 ? 'bg-brand animate-pulse' : 'bg-slate-300'}`} />
+                        <span>Live Orders ({liveItems.length})</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setOrderSubTab('history')}
+                        className={`py-2.5 px-3 rounded-xl text-xs font-semibold transition flex items-center justify-center gap-1.5 ${
+                          orderSubTab === 'history' ? 'bg-slate-900 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-50'
+                        }`}
+                      >
+                        <span>Order History ({historyOrders.length})</span>
+                      </button>
+                    </div>
+
+                    {/* Top Mini Summary Strip */}
+                    <div className="grid grid-cols-3 gap-2">
+                      <div className="card !p-2.5 text-center">
+                        <div className="text-[10px] uppercase tracking-wide text-slate-400 font-semibold">Cooking</div>
+                        <div className="font-heading font-bold text-base text-brand">{liveQty}</div>
                       </div>
-                      <div className="card !p-3">
-                        <div className="text-[11px] text-slate-500">Served</div>
-                        <div className="font-heading font-bold text-lg text-emerald-700">{completedItems.filter(i => i.status === 'SERVED').reduce((a, i) => a + i.qty, 0)}</div>
+                      <div className="card !p-2.5 text-center">
+                        <div className="text-[10px] uppercase tracking-wide text-slate-400 font-semibold">Served</div>
+                        <div className="font-heading font-bold text-base text-emerald-700">{servedQty}</div>
                       </div>
-                      <div className="card !p-3">
-                        <div className="text-[11px] text-slate-500">Table Total</div>
-                        <div className="font-heading font-bold text-lg text-ink tabular-nums">{money(sess.amountDue)}</div>
+                      <div className="card !p-2.5 text-center">
+                        <div className="text-[10px] uppercase tracking-wide text-slate-400 font-semibold">Bill Est.</div>
+                        <div className="font-heading font-bold text-base text-ink tabular-nums">{money(sess.amountDue)}</div>
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
-                      {/* SECTION 1: Currently Preparing / Live Kitchen Orders */}
-                      <div className="space-y-2.5">
-                        <div className="flex items-center justify-between px-1">
-                          <h2 className="font-heading font-bold text-sm text-ink flex items-center gap-2">
-                            <span className="w-2 h-2 rounded-full bg-brand animate-pulse" />
-                            <span>Live Kitchen Status ({liveItems.length})</span>
-                          </h2>
-                          <span className="text-[11px] text-slate-400">Auto-updating</span>
-                        </div>
-
+                    {/* SUB-SECTION 1: LIVE KITCHEN ORDERS */}
+                    {orderSubTab === 'live' && (
+                      <div className="space-y-3">
                         {!liveItems.length ? (
-                          <div className="card text-center py-6 text-xs text-slate-500">
-                            All ordered dishes have been served to your table!
+                          <div className="card text-center py-8 space-y-3">
+                            <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 grid place-items-center mx-auto font-bold text-xl">✓</div>
+                            <div>
+                              <h3 className="font-heading font-semibold text-sm text-ink">All Ordered Dishes Are Served!</h3>
+                              <p className="text-xs text-slate-500 mt-0.5">Nothing pending in the kitchen right now.</p>
+                            </div>
+                            <div className="flex flex-wrap justify-center gap-2">
+                              <button type="button" onClick={() => setOrderSubTab('history')} className="btn btn-ghost !min-h-[38px] text-xs">
+                                View Order History ({historyOrders.length})
+                              </button>
+                              {!sess.locked && data.orderingEnabled && (
+                                <button type="button" onClick={() => setTab('menu')} className="btn btn-primary !min-h-[38px] text-xs">
+                                  + Order More
+                                </button>
+                              )}
+                            </div>
                           </div>
                         ) : (
-                          <div className="space-y-2.5">
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                             {liveItems.map(i => {
                               const stepIdx = STEPS.indexOf(i.status);
                               return (
-                                <div key={i.id} className="card !p-3.5 space-y-2">
+                                <div key={i.id} className="card !p-4 space-y-2.5">
                                   <div className="flex items-start justify-between gap-2 text-sm">
                                     <div className="flex-1 min-w-0">
-                                      <div className="text-[11px] text-slate-400 font-medium">Order #{i.orderId} · {new Date(i.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</div>
-                                      <div className="font-semibold text-ink mt-0.5">
+                                      <div className="text-[11px] text-slate-400 font-medium">
+                                        Order #{i.orderId} · {new Date(i.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                                      </div>
+                                      <div className="font-semibold text-base text-ink mt-0.5">
                                         {i.qty} × {i.name}
                                         {i.options?.length > 0 && <span className="text-xs font-normal text-slate-400"> ({i.options.map(x => x.name).join(', ')})</span>}
                                       </div>
                                       {i.notes && <div className="text-xs text-amber-700 mt-0.5">“{i.notes}”</div>}
                                     </div>
-                                    <div className="flex flex-col items-end gap-1 shrink-0">
-                                      <span className={`text-[10px] px-2 py-0.5 rounded-full border font-semibold ${STATUS_CLR[i.status]}`}>{t[STATUS[i.status]]}</span>
+                                    <div className="flex flex-col items-end gap-1.5 shrink-0">
+                                      <span className={`text-[11px] px-2.5 py-0.5 rounded-full border font-semibold ${STATUS_CLR[i.status]}`}>{t[STATUS[i.status]]}</span>
                                       {i.status === 'NEW' && !sess.locked && (
-                                        <button className="text-red-600 text-[11px] font-semibold px-2 py-0.5 rounded-lg bg-red-50 hover:bg-red-100" onClick={() => act(`/api/guest/order-items/${i.id}/cancel`, 'Item cancelled')}>Cancel</button>
+                                        <button className="text-red-600 text-[11px] font-semibold px-2.5 py-0.5 rounded-lg bg-red-50 hover:bg-red-100" onClick={() => act(`/api/guest/order-items/${i.id}/cancel`, 'Item cancelled')}>Cancel</button>
                                       )}
                                     </div>
                                   </div>
-                                  <div className="grid grid-cols-4 gap-1 pt-1">
+                                  <div className="grid grid-cols-4 gap-1.5 pt-1">
                                     {STEPS.map((st, idx) => (
                                       <div key={st} className="text-center">
                                         <div className={`h-1.5 rounded-full ${idx <= stepIdx ? (st === 'READY' ? 'bg-emerald-500' : 'bg-brand') : 'bg-slate-200'}`} />
-                                        <div className={`text-[10px] mt-0.5 ${idx <= stepIdx ? 'text-ink font-medium' : 'text-slate-400'}`}>{t[STATUS[st]]}</div>
+                                        <div className={`text-[10px] mt-1 ${idx <= stepIdx ? 'text-ink font-semibold' : 'text-slate-400'}`}>{t[STATUS[st]]}</div>
                                       </div>
                                     ))}
                                   </div>
@@ -956,44 +1033,53 @@ export default function Customer() {
                           </div>
                         )}
                       </div>
+                    )}
 
-                      {/* SECTION 2: What You Ordered / Served History & Table Summary */}
-                      <div className="space-y-2.5">
-                        <div className="flex items-center justify-between px-1">
-                          <h2 className="font-heading font-bold text-sm text-ink">Ordered &amp; Served Summary ({allOrdered.length})</h2>
-                          <span className="text-[11px] text-slate-500">{sess.orders.length} round(s)</span>
-                        </div>
-
-                        <div className="card !p-0 overflow-hidden divide-y divide-slate-100">
-                          {allOrdered.map(i => (
-                            <div key={i.id} className="px-3.5 py-2.5 flex items-center justify-between gap-2 text-sm">
-                              <div className="min-w-0 flex-1">
-                                <div className={`font-medium truncate ${i.status === 'CANCELLED' ? 'line-through text-slate-400' : 'text-ink'}`}>
-                                  {i.qty} × {i.name}
-                                  {i.options?.length > 0 && <span className="text-xs text-slate-400"> ({i.options.map(x => x.name).join(', ')})</span>}
-                                </div>
-                                <div className="text-[11px] text-slate-400">Order #{i.orderId} · {i.source === 'STAFF' ? 'By Staff' : 'Self Order'}</div>
+                    {/* SUB-SECTION 2: SEPARATE ORDER HISTORY SECTION */}
+                    {orderSubTab === 'history' && (
+                      <div className="space-y-3">
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                          {historyOrders.map(o => (
+                            <div key={o.id} className="card !p-4 space-y-2.5">
+                              <div className="flex items-center justify-between text-xs border-b border-slate-100 pb-2">
+                                <span className="font-heading font-semibold text-ink">Order #{o.id} · {o.source === 'STAFF' ? 'By Staff' : 'Self Order'}</span>
+                                <span className="text-slate-400">{new Date(o.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
                               </div>
-                              <span className={`text-[10px] px-2 py-0.5 rounded-full border font-semibold shrink-0 ${STATUS_CLR[i.status]}`}>{t[STATUS[i.status]]}</span>
-                              <span className={`font-semibold text-sm tabular-nums w-16 text-right shrink-0 ${i.status === 'CANCELLED' ? 'line-through text-slate-400' : 'text-ink'}`}>{money(i.lineTotal)}</span>
+                              <div className="divide-y divide-slate-100">
+                                {o.items.map(i => (
+                                  <div key={i.id} className="py-2 flex items-center justify-between gap-2 text-sm">
+                                    <div className="min-w-0 flex-1">
+                                      <div className={`font-medium ${i.status === 'CANCELLED' ? 'line-through text-slate-400' : 'text-ink'}`}>
+                                        {i.qty} × {i.name}
+                                      </div>
+                                      {i.options?.length > 0 && <div className="text-xs text-slate-400">{i.options.map(x => x.name).join(', ')}</div>}
+                                    </div>
+                                    <span className={`text-[10px] px-2 py-0.5 rounded-full border font-semibold shrink-0 ${STATUS_CLR[i.status]}`}>{t[STATUS[i.status]]}</span>
+                                    <span className={`font-semibold text-sm tabular-nums w-14 text-right shrink-0 ${i.status === 'CANCELLED' ? 'line-through text-slate-400' : 'text-ink'}`}>{money(i.lineTotal)}</span>
+                                  </div>
+                                ))}
+                              </div>
                             </div>
                           ))}
-                          <div className="bg-slate-50 px-3.5 py-2.5 flex items-center justify-between text-xs font-semibold">
-                            <span className="text-slate-600">Estimated Total (incl. GST)</span>
-                            <span className="text-base font-heading font-bold text-brand tabular-nums">{money(sess.amountDue)}</span>
-                          </div>
                         </div>
+                      </div>
+                    )}
 
-                        <div className="grid grid-cols-2 gap-2">
-                          {!sess.locked && data.orderingEnabled ? (
-                            <button type="button" className="btn btn-ghost !min-h-[40px] text-xs" onClick={() => setTab('menu')}>
-                              + Add More Dishes
-                            </button>
-                          ) : <div />}
-                          <button type="button" className="btn btn-primary !min-h-[40px] text-xs" onClick={() => setTab('bill')}>
-                            Proceed to Pay Bill →
+                    {/* Quick Bottom Actions */}
+                    <div className="card bg-white border-slate-200 flex flex-wrap items-center justify-between gap-3">
+                      <div>
+                        <div className="text-xs text-slate-500">Current Table Running Total (incl. GST)</div>
+                        <div className="font-heading text-lg font-bold text-ink tabular-nums">{money(sess.amountDue)}</div>
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        {!sess.locked && data.orderingEnabled && (
+                          <button type="button" className="btn btn-ghost !min-h-[38px] text-xs" onClick={() => setTab('menu')}>
+                            + Add More Dishes
                           </button>
-                        </div>
+                        )}
+                        <button type="button" className="btn btn-primary !min-h-[38px] text-xs" onClick={() => setTab('bill')}>
+                          Proceed to Pay Bill →
+                        </button>
                       </div>
                     </div>
                   </>
@@ -1388,7 +1474,7 @@ export default function Customer() {
       </nav>
 
       {toast && <div className="fixed top-2.5 left-0 right-0 z-50 flex justify-center px-4 pointer-events-none"><div className="bg-slate-900/95 text-white rounded-full px-4 py-1.5 text-xs font-semibold shadow-float backdrop-blur-sm">{toast}</div></div>}
-      {pick && <ItemModal item={pick} t={t} name={name} onClose={() => setPick(null)} onAdd={addToCart} />}
+      {pick && <ItemModal item={pick.item || pick} initialVariantId={pick.variantId} t={t} name={name} onClose={() => setPick(null)} onAdd={addToCart} />}
       {mockPay && (
         <Modal title="Online Payment (Demo Gateway)" onClose={() => setMockPay(null)}>
           <div className="space-y-3 text-center">
@@ -1419,9 +1505,15 @@ export default function Customer() {
 
 const Row = ({ l, v, bold }) => <div className={`flex justify-between ${bold ? 'font-semibold text-base' : ''}`}><span>{l}</span><span>{v}</span></div>;
 
-function ItemModal({ item, t, name, onClose, onAdd }) {
-  const variants = item.options.filter(o => o.type === 'VARIANT'), addons = item.options.filter(o => o.type === 'ADDON');
-  const [variant, setVariant] = useState(variants.length ? (variants.find(v => v.price_delta === 0) || variants[0]).id : null);
+function ItemModal({ item, initialVariantId = null, t, name, onClose, onAdd }) {
+  const variants = sortVariants(item.options.filter(o => o.type === 'VARIANT'));
+  const addons = item.options.filter(o => o.type === 'ADDON');
+  const isBarMl = variants.some(v => /\d+\s*ml/i.test(v.name));
+  const [variant, setVariant] = useState(
+    initialVariantId && variants.some(v => v.id === initialVariantId)
+      ? initialVariantId
+      : (variants.length ? (variants.find(v => v.price_delta === 0) || variants[0]).id : null)
+  );
   const [adds, setAdds] = useState([]); const [qty, setQty] = useState(1); const [notes, setNotes] = useState('');
   const chosen = [...variants.filter(v => v.id === variant), ...addons.filter(a => adds.includes(a.id))];
   const unit = item.price + chosen.reduce((a, o) => a + o.price_delta, 0);
@@ -1429,13 +1521,25 @@ function ItemModal({ item, t, name, onClose, onAdd }) {
     <Modal title={name(item)} onClose={onClose}>
       {variants.length > 0 && (
         <div className="mb-3">
-          <div className="text-xs font-semibold text-slate-500 mb-1">Choose Portion / Size</div>
-          {variants.map(v => (
-            <label key={v.id} className="flex items-center justify-between py-2 border-b cursor-pointer">
-              <span><input type="radio" className="mr-2" checked={variant === v.id} onChange={() => setVariant(v.id)} />{v.name}</span>
-              <span className="text-sm font-medium text-ink">{money(item.price + v.price_delta)}</span>
-            </label>
-          ))}
+          <div className="text-xs font-semibold text-slate-500 mb-2">{isBarMl ? 'Select Peg / Measure' : 'Choose Portion / Size'}</div>
+          <div className={isBarMl ? 'grid grid-cols-2 gap-2' : 'space-y-1'}>
+            {variants.map(v => (
+              <button
+                key={v.id}
+                type="button"
+                onClick={() => setVariant(v.id)}
+                className={isBarMl
+                  ? `flex items-center justify-between px-3 py-2.5 rounded-xl border text-left transition ${variant === v.id ? 'bg-purple-50 border-purple-500 text-purple-950 ring-1 ring-purple-300' : 'bg-white border-slate-200 text-ink hover:bg-slate-50'}`
+                  : 'w-full flex items-center justify-between py-2 border-b text-left cursor-pointer'}
+              >
+                <span className="flex items-center gap-2 text-sm font-medium">
+                  <input type="radio" readOnly checked={variant === v.id} />
+                  {v.name}
+                </span>
+                <span className="text-sm font-bold text-ink">{money(item.price + v.price_delta)}</span>
+              </button>
+            ))}
+          </div>
         </div>
       )}
       {addons.length > 0 && (

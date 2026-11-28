@@ -55,6 +55,13 @@ export async function seed({ demo = true } = {}) {
     ['VARIANT', 'Full', 0],
     ...(addon ? [['ADDON', 'Extra cheese', 30]] : []),
   ];
+  const pegMl = (p30, p60, p90, p180, addons = []) => [
+    ['VARIANT', '30 ml', +(p30 - p60).toFixed(2)],
+    ['VARIANT', '60 ml', 0],
+    ['VARIANT', '90 ml', +(p90 - p60).toFixed(2)],
+    ['VARIANT', '180 ml', +(p180 - p60).toFixed(2)],
+    ...addons,
+  ];
 
   // 1. Demo Hotel (keeps category order & item structure compatible with automated tests)
   await seedHotelData({
@@ -91,9 +98,9 @@ export async function seed({ demo = true } = {}) {
       ['Bar & Alcoholic Drinks', 'बार आणि पेये', 'बार और अल्कोहल पेय', 'BAR', [
         ['Classic Mojito (Mocktail)', 'मोजिटो', 'मोजिटो', 160, 1, [], { img: '/dishes/mojito.svg' }],
         ['Kingfisher Ultra Beer', 'किंगफिशर बिअर', 'किंगफिशर बीयर', 280, 1, [['VARIANT', 'Pint (330ml)', -80], ['VARIANT', 'Bottle (650ml)', 0], ['VARIANT', 'Tower (1.5L)', 480]], { best: true, img: '/dishes/beer.svg' }],
-        ['Single Malt Whisky', 'व्हिस्की', 'व्हिस्की', 380, 1, [['VARIANT', '30 ml', -150], ['VARIANT', '60 ml', 0], ['ADDON', 'Tonic / Ginger Ale', 50]], { img: '/dishes/whisky.svg' }],
-        ['Old Monk Rum & Cola', 'ओल्ड मंक रम', 'ओल्ड मंक रम', 240, 1, [['VARIANT', '30 ml', -90], ['VARIANT', '60 ml', 0]], { img: '/dishes/rum.svg' }],
-        ['Absolute Vodka Martini', 'व्होडका मार्टिनी', 'वोदका मार्टिनी', 350, 1, [['VARIANT', '30 ml', -120], ['VARIANT', '60 ml', 0]], { img: '/dishes/vodka.svg' }],
+        ['Single Malt Whisky', 'व्हिस्की', 'व्हिस्की', 380, 1, pegMl(230, 380, 540, 1020, [['ADDON', 'Tonic / Ginger Ale', 50]]), { img: '/dishes/whisky.svg' }],
+        ['Old Monk Rum & Cola', 'ओल्ड मंक रम', 'ओल्ड मंक रम', 240, 1, pegMl(150, 240, 340, 640), { img: '/dishes/rum.svg' }],
+        ['Absolute Vodka Martini', 'व्होडका मार्टिनी', 'वोदका मार्टिनी', 350, 1, pegMl(210, 350, 490, 940), { img: '/dishes/vodka.svg' }],
         ['House Red Wine', 'रेड वाईन', 'रेड वाइन', 340, 1, [['VARIANT', 'Glass (150ml)', 0], ['VARIANT', 'Bottle (750ml)', 1200]], { img: '/dishes/wine.svg' }],
       ]],
     ],
@@ -188,7 +195,7 @@ export async function seed({ demo = true } = {}) {
         ['Neer Dosa (3 pcs)', 'नीर डोसा', 'नीर डोसा', 110, 1, [], { img: '/dishes/butter-naan.svg' }],
       ]],
       ['Signature Bar', 'सिग्नेचर बार', 'सिग्नेचर बार', 'BAR', [
-        ['Kokum Gin Fizz', 'कोकम जिन फिझ', 'कोकम जिन फ़िज़', 420, 1, [], { best: true, img: '/dishes/vodka.svg' }],
+        ['Kokum Gin Fizz', 'कोकम जिन फिझ', 'कोकम जिन फ़िज़', 420, 1, pegMl(250, 420, 590, 1120), { best: true, img: '/dishes/vodka.svg' }],
         ['Chilled Corona', 'कोरोना बिअर', 'कोरोना बीयर', 350, 1, [], { img: '/dishes/beer.svg' }],
         ['Tender Coconut Cooler', 'नारळ कूलर', 'नारियल कूलर', 140, 1, [], { img: '/dishes/lime-soda.svg' }],
       ]],

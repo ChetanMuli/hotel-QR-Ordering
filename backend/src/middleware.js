@@ -67,8 +67,15 @@ export const validate = schema => (req, res, next) => {
   try { req.body = schema.parse(req.body); next(); } catch (e) { next(e); }
 };
 
-export const publicLimiter = rateLimit({ windowMs: 60_000, limit: 120, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many requests, slow down.' } });
-export const orderLimiter = rateLimit({ windowMs: 60_000, limit: 20, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many requests, slow down.' } });
+export const publicLimiter = rateLimit({ windowMs: 60_000, limit: 300, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many requests, slow down.' } });
+export const orderLimiter = rateLimit({
+  windowMs: 60_000,
+  limit: 40,
+  keyGenerator: req => req.guest ? `g:${req.guest.hotelId}:${req.guest.tableId}` : req.ip,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Too many requests, slow down.' },
+});
 export const loginLimiter = rateLimit({ windowMs: 15 * 60_000, limit: 30, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many login attempts. Try later.' } });
 
 export function errorHandler(logger) {

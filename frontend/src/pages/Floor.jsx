@@ -887,8 +887,13 @@ function OrderPicker({ tableId, tableLabel, onClose }) {
 }
 
 function StaffItemModal({ item, onClose, onAdd }) {
-  const variants = item.options.filter(o => o.type === 'VARIANT');
+  const variants = [...item.options.filter(o => o.type === 'VARIANT')].sort((a, b) => {
+    const am = a.name.match(/(\d+)\s*ml/i), bm = b.name.match(/(\d+)\s*ml/i);
+    if (am && bm) return Number(am[1]) - Number(bm[1]);
+    return a.price_delta - b.price_delta;
+  });
   const addons = item.options.filter(o => o.type === 'ADDON');
+  const isBarMl = variants.some(v => /\d+\s*ml/i.test(v.name));
   const [variant, setVariant] = useState(variants.length ? (variants.find(v => v.price_delta === 0) || variants[0]).id : null);
   const [adds, setAdds] = useState([]);
   const [qty, setQty] = useState(1);
@@ -897,7 +902,26 @@ function StaffItemModal({ item, onClose, onAdd }) {
   const unit = item.price + chosen.reduce((a, o) => a + o.price_delta, 0);
   return (
     <Modal title={item.name} onClose={onClose}>
-      {variants.length > 0 && <div className="mb-3">{variants.map(v => <label key={v.id} className="flex items-center justify-between py-2 border-b"><span><input type="radio" className="mr-2" checked={variant === v.id} onChange={() => setVariant(v.id)} />{v.name}</span><span className="text-sm font-medium">{money(item.price + v.price_delta)}</span></label>)}</div>}
+      {variants.length > 0 && (
+        <div className="mb-3">
+          <div className="text-xs font-semibold text-slate-500 mb-2">{isBarMl ? 'Select Peg / Measure' : 'Portion / Size'}</div>
+          <div className={isBarMl ? 'grid grid-cols-2 gap-2' : 'space-y-1'}>
+            {variants.map(v => (
+              <button
+                key={v.id}
+                type="button"
+                onClick={() => setVariant(v.id)}
+                className={isBarMl
+                  ? `flex items-center justify-between px-3 py-2 rounded-xl border text-left transition ${variant === v.id ? 'bg-purple-50 border-purple-500 text-purple-950' : 'bg-white border-slate-200'}`
+                  : 'w-full flex items-center justify-between py-2 border-b text-left'}
+              >
+                <span className="flex items-center gap-2 text-sm"><input type="radio" readOnly checked={variant === v.id} />{v.name}</span>
+                <span className="text-sm font-semibold">{money(item.price + v.price_delta)}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       {addons.length > 0 && <div className="mb-3">{addons.map(a => <label key={a.id} className="flex items-center justify-between py-2 border-b"><span><input type="checkbox" className="mr-2" checked={adds.includes(a.id)} onChange={e => setAdds(x => e.target.checked ? [...x, a.id] : x.filter(i => i !== a.id))} />{a.name}</span><span className="text-sm text-slate-500">+{money(a.price_delta)}</span></label>)}</div>}
       <input className="input mb-3" placeholder="Special notes" maxLength={200} value={notes} onChange={e => setNotes(e.target.value)} />
       <div className="flex items-center gap-3">

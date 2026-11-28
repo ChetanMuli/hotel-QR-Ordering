@@ -1,7 +1,16 @@
 import mysql from 'mysql2/promise';
 import { config } from './config.js';
 import { flush } from './realtime.js';
-export const pool = mysql.createPool({ ...config.db, waitForConnections: true, connectionLimit: 15, decimalNumbers: true, timezone: 'Z' });
+export const pool = mysql.createPool({
+  ...config.db,
+  waitForConnections: true,
+  connectionLimit: +(process.env.DB_POOL_LIMIT || (config.isProd ? 60 : 25)),
+  queueLimit: 0,
+  enableKeepAlive: true,
+  keepAliveInitialDelay: 10000,
+  decimalNumbers: true,
+  timezone: 'Z',
+});
 export const q = async (sql, params = [], conn = pool) => (await conn.query(sql, params))[0];
 export const one = async (sql, params = [], conn = pool) => (await q(sql, params, conn))[0] || null;
 // Runs fn inside a transaction. fn(conn, emit). Realtime events are flushed only after commit.

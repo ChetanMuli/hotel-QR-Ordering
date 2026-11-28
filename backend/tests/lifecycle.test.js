@@ -257,3 +257,37 @@ test('bank validation & guest UPI claim -> staff reject -> re-claim -> staff ver
   const afterTables = (await call('GET', '/api/staff/tables', { token: T.cashier })).body;
   assert.equal(afterTables.find(x => x.id === free.id).state, 'AVAILABLE');
 });
+
+test('super admin scalable pagination + bar alcohol 30/60/90/180 ml options', async () => {
+  const stats = (await call('GET', '/api/admin/stats', { token: T.super })).body;
+  assert.ok(stats.hotels >= 4);
+  assert.equal(typeof stats.attentionCount, 'number');
+
+  const paged = (await call('GET', '/api/admin/hotels?page=1&limit=2', { token: T.super })).body;
+  assert.equal(paged.items.length, 2);
+  assert.ok(paged.total >= 4);
+  assert.ok(paged.totalPages >= 2);
+
+  const opts = (await call('GET', '/api/admin/hotels/options', { token: T.super })).body;
+  assert.ok(opts.length >= 4);
+
+  const pays = (await call('GET', '/api/admin/payments?page=1&limit=10', { token: T.super })).body;
+  assert.ok(Array.isArray(pays.items));
+
+  const logs = (await call('GET', '/api/admin/audit-logs?page=1&limit=10', { token: T.super })).body;
+  assert.ok(logs.items.length >= 1);
+
+  const barCat = T.menu.find(c => c.station === 'BAR' && /alcohol/i.test(c.name));
+  const whisky = barCat.items.find(i => /whisky/i.test(i.name));
+  for (const ml of ['30 ml', '60 ml', '90 ml', '180 ml']) {
+    assert.ok(whisky.options.some(o => o.type === 'VARIANT' && o.name === ml), `missing ${ml}`);
+  }
+  const tables = (await call('GET', '/api/owner/tables', { token: T.owner })).body;
+  const free = tables.find(x => x.state === 'AVAILABLE');
+  const s = await scan('demo-hotel', free.qr_token);
+  const ml180 = whisky.options.find(o => o.name === '180 ml');
+  const ord = await call('POST', '/api/guest/orders', { token: s.guestToken, body: { items: [{ menuItemId: whisky.id, qty: 1, optionIds: [ml180.id] }] } });
+  assert.equal(ord.status, 201);
+  const sess = (await call('GET', '/api/guest/session', { token: s.guestToken })).body.session;
+  assert.equal(sess.subtotal, 1020);
+});

@@ -25,12 +25,38 @@ const WORKSPACE_TABS = [
   ['hotel-settings', '/super/hotel/settings', 'Settings', IconSettings],
 ];
 
+function Pager({ page, totalPages, total, limit, onPage }) {
+  if (totalPages <= 1 && total <= limit) return null;
+  const from = total ? (page - 1) * limit + 1 : 0;
+  const to = Math.min(total, page * limit);
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2 pt-2 text-xs text-slate-600">
+      <span>Showing <b>{from}–{to}</b> of <b>{total}</b> records</span>
+      <div className="flex items-center gap-1.5">
+        <button type="button" disabled={page <= 1} onClick={() => onPage(1)} className="btn btn-ghost !min-h-[32px] !py-1 !px-2.5 text-xs disabled:opacity-40">« First</button>
+        <button type="button" disabled={page <= 1} onClick={() => onPage(page - 1)} className="btn btn-ghost !min-h-[32px] !py-1 !px-3 text-xs disabled:opacity-40">‹ Prev</button>
+        <span className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 font-semibold text-ink">Page {page} / {totalPages}</span>
+        <button type="button" disabled={page >= totalPages} onClick={() => onPage(page + 1)} className="btn btn-ghost !min-h-[32px] !py-1 !px-3 text-xs disabled:opacity-40">Next ›</button>
+        <button type="button" disabled={page >= totalPages} onClick={() => onPage(totalPages)} className="btn btn-ghost !min-h-[32px] !py-1 !px-2.5 text-xs disabled:opacity-40">Last »</button>
+      </div>
+    </div>
+  );
+}
+
 export default function Super({ section = 'overview' }) {
   const [stats, setStats] = useState(null);
   const [hotels, setHotels] = useState([]);
+  const [hotelTotal, setHotelTotal] = useState(0);
+  const [hotelPages, setHotelPages] = useState(1);
+  const [hotelPage, setHotelPage] = useState(1);
+  const [hotelOptions, setHotelOptions] = useState([]);
   const [plans, setPlans] = useState([]);
   const [pays, setPays] = useState([]);
+  const [payMeta, setPayMeta] = useState({ total: 0, totalPages: 1, totalAmount: 0 });
+  const [payPage, setPayPage] = useState(1);
   const [logs, setLogs] = useState([]);
+  const [logMeta, setLogMeta] = useState({ total: 0, totalPages: 1 });
+  const [logPage, setLogPage] = useState(1);
   const [create, setCreate] = useState(null);
   const [subModal, setSubModal] = useState(null);
   const [bankModal, setBankModal] = useState(null);
@@ -48,34 +74,79 @@ export default function Super({ section = 'overview' }) {
   const [paySearch, setPaySearch] = useState('');
   const [logHotelFilter, setLogHotelFilter] = useState('ALL');
   const [logSearch, setLogSearch] = useState('');
+  const [wsSearch, setWsSearch] = useState('');
 
   const superHotelId = useAuth(s => s.superHotelId);
   const setSuperHotelId = useAuth(s => s.setSuperHotelId);
   const nav = useNavigate();
 
-  const load = useCallback(async () => {
+  const hotelLimit = hotelView === 'cards' && section === 'hotels' ? 24 : 25;
+
+  const loadCore = useCallback(async () => {
     try {
-      const [s, h, p, pp] = await Promise.all([
+      const [s, p, opts] = await Promise.all([
         api('/api/admin/stats'),
-        api('/api/admin/hotels'),
         api('/api/admin/plans'),
-        api('/api/admin/payments'),
+        api('/api/admin/hotels/options'),
       ]);
-      setStats(s); setHotels(h); setPlans(p); setPays(pp);
+      setStats(s); setPlans(p); setHotelOptions(opts);
     } catch (e) { toast(errMsg(e), 'error'); }
   }, []);
 
+  const loadHotels = useCallback(async () => {
+    try {
+      const qs = new URLSearchParams({
+        page: String(hotelPage),
+        limit: String(hotelLimit),
+        q: search.trim(),
+        status: statusFilter,
+        plan_id: planFilter,
+        upi: upiFilter,
+        sort: sortBy,
+      });
+      const r = await api(`/api/admin/hotels?${qs.toString()}`);
+      setHotels(r.items || []);
+      setHotelTotal(r.total ?? 0);
+      setHotelPages(r.totalPages ?? 1);
+    } catch (e) { toast(errMsg(e), 'error'); }
+  }, [hotelPage, hotelLimit, search, statusFilter, planFilter, upiFilter, sortBy]);
+
+  const loadPays = useCallback(async () => {
+    try {
+      const qs = new URLSearchParams({ page: String(payPage), limit: '25', hotel_id: payHotelFilter, q: paySearch.trim() });
+      const r = await api(`/api/admin/payments?${qs.toString()}`);
+      setPays(r.items || []);
+      setPayMeta({ total: r.total ?? 0, totalPages: r.totalPages ?? 1, totalAmount: r.totalAmount ?? 0 });
+    } catch (e) { toast(errMsg(e), 'error'); }
+  }, [payPage, payHotelFilter, paySearch]);
+
   const loadLogs = useCallback(async () => {
     try {
-      const qs = logHotelFilter !== 'ALL' ? `?hotel_id=${logHotelFilter}` : '';
-      setLogs(await api('/api/admin/audit-logs' + qs));
+      const qs = new URLSearchParams({ page: String(logPage), limit: section === 'overview' ? '8' : '30', hotel_id: logHotelFilter, q: logSearch.trim() });
+      const r = await api(`/api/admin/audit-logs?${qs.toString()}`);
+      setLogs(r.items || []);
+      setLogMeta({ total: r.total ?? 0, totalPages: r.totalPages ?? 1 });
     } catch (e) { toast(errMsg(e), 'error'); }
-  }, [logHotelFilter]);
+  }, [logPage, section, logHotelFilter, logSearch]);
 
-  useEffect(() => { load(); }, [load]);
+  const load = useCallback(() => {
+    loadCore();
+    loadHotels();
+    if (section === 'payments') loadPays();
+    if (section === 'logs' || section === 'overview') loadLogs();
+  }, [loadCore, loadHotels, loadPays, loadLogs, section]);
+
+  useEffect(() => { loadCore(); }, [loadCore]);
+  useEffect(() => { loadHotels(); }, [loadHotels]);
+  useEffect(() => { if (section === 'payments') loadPays(); }, [section, loadPays]);
   useEffect(() => { if (section === 'logs' || section === 'overview') loadLogs(); }, [section, loadLogs]);
 
-  const managing = hotels.find(h => h.id === superHotelId) || null;
+  // Reset to page 1 when filters change
+  useEffect(() => { setHotelPage(1); }, [search, statusFilter, planFilter, upiFilter, sortBy, hotelView]);
+  useEffect(() => { setPayPage(1); }, [payHotelFilter, paySearch]);
+  useEffect(() => { setLogPage(1); }, [logHotelFilter, logSearch]);
+
+  const managing = hotels.find(h => h.id === superHotelId) || hotelOptions.find(h => h.id === superHotelId) || null;
   const openHotelWorkspace = (h, target = '/super/hotel/floor') => {
     setSuperHotelId(h.id);
     nav(target);
@@ -89,40 +160,16 @@ export default function Super({ section = 'overview' }) {
     } catch (e) { toast(errMsg(e), 'error'); }
   };
 
-  const expiringSoonList = useMemo(() => hotels.filter(h => h.effectiveStatus === 'ACTIVE' && h.daysLeft >= 0 && h.daysLeft <= 14), [hotels]);
-  const attentionList = useMemo(() => hotels.filter(h => ['GRACE', 'EXPIRED', 'SUSPENDED'].includes(h.effectiveStatus) || !h.upi_id || (h.effectiveStatus === 'ACTIVE' && h.daysLeft <= 14)), [hotels]);
-
-  const filteredHotels = useMemo(() => {
-    const list = hotels.filter(h => {
-      const q = search.trim().toLowerCase();
-      if (q && !h.name.toLowerCase().includes(q) && !h.slug.toLowerCase().includes(q) && !(h.upi_id || '').toLowerCase().includes(q) && !(h.bank_name || '').toLowerCase().includes(q)) return false;
-      if (planFilter !== 'ALL' && String(h.plan_id) !== planFilter) return false;
-      if (upiFilter === 'LINKED' && !h.upi_id) return false;
-      if (upiFilter === 'MISSING' && h.upi_id) return false;
-      if (statusFilter === 'EXPIRING_SOON') return h.effectiveStatus === 'ACTIVE' && h.daysLeft <= 14;
-      if (statusFilter !== 'ALL' && h.effectiveStatus !== statusFilter) return false;
-      return true;
-    });
-    if (sortBy === 'revenue') list.sort((a, b) => Number(b.revenue || 0) - Number(a.revenue || 0));
-    else if (sortBy === 'expiry') list.sort((a, b) => (a.daysLeft ?? 9999) - (b.daysLeft ?? 9999));
-    else if (sortBy === 'name') list.sort((a, b) => a.name.localeCompare(b.name));
-    return list;
-  }, [hotels, search, statusFilter, planFilter, upiFilter, sortBy]);
-
-  const filteredPays = useMemo(() => pays.filter(p => {
-    if (payHotelFilter !== 'ALL' && String(p.hotel_id) !== payHotelFilter) return false;
-    if (paySearch.trim()) {
-      const q = paySearch.trim().toLowerCase();
-      if (!String(p.hotel || '').toLowerCase().includes(q) && !String(p.note || '').toLowerCase().includes(q)) return false;
-    }
-    return true;
-  }), [pays, payHotelFilter, paySearch]);
-
-  const filteredLogs = useMemo(() => logs.filter(l => {
-    if (!logSearch.trim()) return true;
-    const q = logSearch.trim().toLowerCase();
-    return String(l.action || '').toLowerCase().includes(q) || String(l.hotel_name || '').toLowerCase().includes(q) || String(l.user_name || '').toLowerCase().includes(q);
-  }), [logs, logSearch]);
+  const expiringSoonCount = stats?.expiringSoon ?? 0;
+  const attentionList = stats?.attentionList || [];
+  const attentionCount = stats?.attentionCount ?? attentionList.length;
+  const filteredHotels = hotels;
+  const filteredPays = pays;
+  const filteredLogs = logs;
+  const wsFilteredOptions = useMemo(() => {
+    const q = wsSearch.trim().toLowerCase();
+    return q ? hotelOptions.filter(h => h.name.toLowerCase().includes(q) || h.slug.toLowerCase().includes(q)) : hotelOptions;
+  }, [hotelOptions, wsSearch]);
 
   const openOnboard = () => setCreate({
     name: '', slug: '', plan_id: plans[0]?.id, months: 1,
@@ -141,18 +188,20 @@ export default function Super({ section = 'overview' }) {
             <div className="text-center space-y-1.5">
               <IconBuilding className="w-9 h-9 text-brand mx-auto" />
               <h2 className="font-heading text-lg font-bold text-ink">Select a Hotel Workspace</h2>
-              <p className="text-xs text-slate-500">Pick any hotel below to manage its Floor Map, Tables &amp; QR, Menu, Bank &amp; UPI, Staff Roles, or Reports.</p>
+              <p className="text-xs text-slate-500">Pick any hotel below ({hotelOptions.length} registered) to manage its Floor Map, Tables &amp; QR, Menu, Bank &amp; UPI, Staff Roles, or Reports.</p>
             </div>
-            <div className="grid sm:grid-cols-2 gap-2.5">
-              {hotels.map(h => (
+            <input className="input text-sm" placeholder="Search hotel by name or slug…" value={wsSearch} onChange={e => setWsSearch(e.target.value)} />
+            <div className="grid sm:grid-cols-2 gap-2.5 max-h-96 overflow-y-auto pr-1">
+              {wsFilteredOptions.slice(0, 50).map(h => (
                 <button key={h.id} onClick={() => openHotelWorkspace(h, '/super/hotel/floor')} className="p-3.5 rounded-xl border border-slate-200 hover:border-brand bg-slate-50/70 text-left transition flex items-center justify-between gap-2">
                   <div className="min-w-0">
                     <div className="font-semibold text-sm text-ink truncate">{h.name}</div>
-                    <div className="text-xs text-slate-500">/{h.slug} · {h.plan} · {h.tables} tables</div>
+                    <div className="text-xs text-slate-500">/{h.slug} {h.upi_id ? `· ${h.upi_id}` : ''}</div>
                   </div>
-                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold shrink-0 ${STATUS_CLR[h.effectiveStatus] || 'bg-slate-100'}`}>{h.effectiveStatus}</span>
+                  <span className="text-xs text-brand font-semibold shrink-0">Open →</span>
                 </button>
               ))}
+              {!wsFilteredOptions.length && <div className="sm:col-span-2 text-center py-6 text-xs text-slate-400">No hotel matches &ldquo;{wsSearch}&rdquo;.</div>}
             </div>
             <div className="text-center">
               <button className="btn btn-ghost text-xs" onClick={() => nav('/super/hotels')}>← Back to Hotels Directory</button>
@@ -184,15 +233,17 @@ export default function Super({ section = 'overview' }) {
 
             <div className="flex flex-wrap items-center gap-2">
               <select
-                className="rounded-xl bg-slate-800 border border-slate-700 text-white text-xs font-medium px-3 py-2 focus:outline-none focus:border-brand"
+                className="rounded-xl bg-slate-800 border border-slate-700 text-white text-xs font-medium px-3 py-2 focus:outline-none focus:border-brand max-w-[230px]"
                 value={managing.id}
                 onChange={e => setSuperHotelId(+e.target.value)}
               >
-                {hotels.map(h => <option key={h.id} value={h.id}>Switch Hotel: {h.name}</option>)}
+                {hotelOptions.map(h => <option key={h.id} value={h.id}>Switch Hotel: {h.name}</option>)}
               </select>
-              <button type="button" onClick={() => setSubModal(managing)} className="px-3 py-2 rounded-xl bg-brand text-white text-xs font-semibold hover:brightness-105">
-                Subscription
-              </button>
+              {managing.end_date && (
+                <button type="button" onClick={() => setSubModal(managing)} className="px-3 py-2 rounded-xl bg-brand text-white text-xs font-semibold hover:brightness-105">
+                  Subscription
+                </button>
+              )}
             </div>
           </div>
 
@@ -232,7 +283,7 @@ export default function Super({ section = 'overview' }) {
               <p className="text-xs text-slate-500">Monitor active restaurants, subscription health, Bank/UPI compliance, and SaaS revenue.</p>
             </div>
             <div className="flex flex-wrap gap-2">
-              <button className="btn btn-ghost text-xs" onClick={() => nav('/super/hotels')}>Hotels Directory ({hotels.length})</button>
+              <button className="btn btn-ghost text-xs" onClick={() => nav('/super/hotels')}>Hotels Directory ({stats?.hotels ?? hotelTotal})</button>
               <button className="btn btn-ghost text-xs" onClick={() => nav('/super/subscriptions')}>Subscriptions</button>
               <button className="btn btn-primary text-xs" onClick={openOnboard}>+ Onboard Hotel</button>
             </div>
@@ -244,15 +295,15 @@ export default function Super({ section = 'overview' }) {
               <div className="card"><div className="text-xs text-slate-500">Platform GMV</div><div className="font-heading text-xl font-bold text-ink">{money(stats.platformGMV)}</div></div>
               <div className="card"><div className="text-xs text-slate-500">Paid Bills</div><div className="font-heading text-xl font-bold text-ink">{stats.paidBills}</div></div>
               <div className="card"><div className="text-xs text-slate-500">Sub Revenue (30d)</div><div className="font-heading text-xl font-bold text-emerald-700">{money(stats.subscriptionRevenue30d)}</div></div>
-              <div className="card"><div className="text-xs text-slate-500">Expiring &le;14d</div><div className="font-heading text-xl font-bold text-amber-600">{expiringSoonList.length}</div></div>
-              <div className="card"><div className="text-xs text-slate-500">Attention Items</div><div className="font-heading text-xl font-bold text-red-600">{attentionList.length}</div></div>
+              <div className="card"><div className="text-xs text-slate-500">Expiring &le;14d</div><div className="font-heading text-xl font-bold text-amber-600">{expiringSoonCount}</div></div>
+              <div className="card"><div className="text-xs text-slate-500">Attention Items</div><div className="font-heading text-xl font-bold text-red-600">{attentionCount}</div></div>
             </div>
           )}
 
           <div className="grid lg:grid-cols-12 gap-4 items-start">
             <div className="lg:col-span-7 card space-y-3">
               <div className="flex items-center justify-between border-b border-slate-100 pb-2">
-                <h3 className="font-heading font-semibold text-base">Action Required ({attentionList.length})</h3>
+                <h3 className="font-heading font-semibold text-base">Action Required ({attentionCount})</h3>
                 <button className="text-xs font-semibold text-brand hover:underline" onClick={() => nav('/super/subscriptions')}>Manage Subscriptions →</button>
               </div>
               {!attentionList.length ? (
@@ -323,7 +374,7 @@ export default function Super({ section = 'overview' }) {
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h1 className="font-heading font-bold text-xl text-ink">Hotels Directory ({filteredHotels.length})</h1>
+              <h1 className="font-heading font-bold text-xl text-ink">Hotels Directory ({hotelTotal})</h1>
               <p className="text-xs text-slate-500">Onboard restaurants or click <b>Open Workspace</b> to operate any hotel&apos;s Floor, Menu, Tables, Bank, Staff &amp; Reports.</p>
             </div>
             <div className="flex items-center gap-2">
@@ -339,7 +390,7 @@ export default function Super({ section = 'overview' }) {
           <div className="card !p-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
             <input className="input !min-h-[38px] !py-1.5 text-xs" placeholder="Search name, slug, UPI…" value={search} onChange={e => setSearch(e.target.value)} />
             <select className="input !min-h-[38px] !py-1.5 text-xs font-semibold" value={statusFilter} onChange={e => setStatusFilter(e.target.value)}>
-              <option value="ALL">All Statuses ({hotels.length})</option>
+              <option value="ALL">All Statuses ({stats?.hotels ?? hotelTotal})</option>
               <option value="ACTIVE">Active Only</option>
               <option value="EXPIRING_SOON">Expiring Within 14 Days</option>
               <option value="GRACE">Grace Period</option>
@@ -453,6 +504,7 @@ export default function Super({ section = 'overview' }) {
               </table>
             </div>
           )}
+          <Pager page={hotelPage} totalPages={hotelPages} total={hotelTotal} limit={hotelLimit} onPage={setHotelPage} />
         </div>
       )}
 
@@ -515,6 +567,7 @@ export default function Super({ section = 'overview' }) {
               </tbody>
             </table>
           </div>
+          <Pager page={hotelPage} totalPages={hotelPages} total={hotelTotal} limit={hotelLimit} onPage={setHotelPage} />
         </div>
       )}
 
@@ -528,7 +581,7 @@ export default function Super({ section = 'overview' }) {
             </div>
             <div className="flex gap-2">
               <select className="input !w-auto !min-h-[38px] !py-1.5 text-xs font-semibold" value={upiFilter} onChange={e => setUpiFilter(e.target.value)}>
-                <option value="ALL">All Hotels ({hotels.length})</option>
+                <option value="ALL">All Hotels ({stats?.hotels ?? hotelTotal})</option>
                 <option value="LINKED">UPI Linked</option>
                 <option value="MISSING">UPI Missing</option>
               </select>
@@ -578,6 +631,7 @@ export default function Super({ section = 'overview' }) {
               </tbody>
             </table>
           </div>
+          <Pager page={hotelPage} totalPages={hotelPages} total={hotelTotal} limit={hotelLimit} onPage={setHotelPage} />
         </div>
       )}
 
@@ -633,10 +687,10 @@ export default function Super({ section = 'overview' }) {
             </div>
             <button
               className="btn btn-primary text-xs"
-              disabled={!hotels.length}
+              disabled={!hotelOptions.length}
               onClick={() => {
-                const h = hotels[0];
-                setPayModal({ hotel_id: h.id, plan_id: h.plan_id, months: 1, amount: h.plan_price || 999, note: 'Bank/UPI Transfer' });
+                const h = hotelOptions[0];
+                setPayModal({ hotel_id: h.id, plan_id: h.plan_id || plans[0]?.id, months: 1, amount: h.plan_price || 999, note: 'Bank/UPI Transfer' });
               }}
             >
               + Record Subscription Payment
@@ -646,13 +700,13 @@ export default function Super({ section = 'overview' }) {
           <div className="card !p-3 flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap gap-2">
               <select className="input !w-auto !min-h-[38px] !py-1.5 text-xs font-semibold" value={payHotelFilter} onChange={e => setPayHotelFilter(e.target.value)}>
-                <option value="ALL">All Hotels ({pays.length})</option>
-                {hotels.map(h => <option key={h.id} value={String(h.id)}>{h.name}</option>)}
+                <option value="ALL">All Hotels ({payMeta.total})</option>
+                {hotelOptions.map(h => <option key={h.id} value={String(h.id)}>{h.name}</option>)}
               </select>
               <input className="input !w-52 !min-h-[38px] !py-1.5 text-xs" placeholder="Search hotel or note…" value={paySearch} onChange={e => setPaySearch(e.target.value)} />
             </div>
             <div className="text-xs font-semibold text-ink">
-              Filtered Total: <span className="text-emerald-700 font-bold">{money(filteredPays.reduce((a, p) => a + Number(p.amount || 0), 0))}</span>
+              Filtered Total ({payMeta.total}): <span className="text-emerald-700 font-bold">{money(payMeta.totalAmount)}</span>
             </div>
           </div>
 
@@ -683,6 +737,7 @@ export default function Super({ section = 'overview' }) {
               </tbody>
             </table>
           </div>
+          <Pager page={payPage} totalPages={payMeta.totalPages} total={payMeta.total} limit={25} onPage={setPayPage} />
         </div>
       )}
 
@@ -691,13 +746,13 @@ export default function Super({ section = 'overview' }) {
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h1 className="font-heading font-bold text-xl text-ink">Platform Activity &amp; Audit Logs</h1>
+              <h1 className="font-heading font-bold text-xl text-ink">Platform Activity &amp; Audit Logs ({logMeta.total})</h1>
               <p className="text-xs text-slate-500">Security, billing, subscription, and bank changes across all restaurants.</p>
             </div>
             <div className="flex flex-wrap gap-2">
               <select className="input !w-auto !min-h-[38px] !py-1.5 text-xs font-semibold" value={logHotelFilter} onChange={e => setLogHotelFilter(e.target.value)}>
                 <option value="ALL">All Hotels</option>
-                {hotels.map(h => <option key={h.id} value={String(h.id)}>{h.name}</option>)}
+                {hotelOptions.map(h => <option key={h.id} value={String(h.id)}>{h.name}</option>)}
               </select>
               <input className="input !w-48 !min-h-[38px] !py-1.5 text-xs" placeholder="Filter action or user…" value={logSearch} onChange={e => setLogSearch(e.target.value)} />
             </div>
@@ -728,6 +783,7 @@ export default function Super({ section = 'overview' }) {
               </tbody>
             </table>
           </div>
+          <Pager page={logPage} totalPages={logMeta.totalPages} total={logMeta.total} limit={30} onPage={setLogPage} />
         </div>
       )}
 
@@ -818,11 +874,11 @@ export default function Super({ section = 'overview' }) {
               className="input"
               value={payModal.hotel_id}
               onChange={e => {
-                const h = hotels.find(x => x.id === +e.target.value);
+                const h = hotelOptions.find(x => x.id === +e.target.value);
                 setPayModal({ ...payModal, hotel_id: +e.target.value, plan_id: h?.plan_id || payModal.plan_id, amount: (h?.plan_price || 999) * payModal.months });
               }}
             >
-              {hotels.map(h => <option key={h.id} value={h.id}>{h.name} ({h.plan})</option>)}
+              {hotelOptions.map(h => <option key={h.id} value={h.id}>{h.name} (/{h.slug})</option>)}
             </select>
           </Field>
           <div className="grid grid-cols-2 gap-2">

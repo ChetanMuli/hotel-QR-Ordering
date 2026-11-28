@@ -5,7 +5,7 @@ import { fileURLToPath } from 'url';
 import bcrypt from 'bcryptjs';
 import ExcelJS from 'exceljs';
 import { z } from 'zod';
-import { q, one, tx } from '../db.js';
+import { pool, q, one, tx } from '../db.js';
 import { ah, bad, notFound, newToken, encrypt, audit, forbidden } from '../utils.js';
 import { auth, subscriptionGuard, requireRole, requirePerm, validate } from '../middleware.js';
 import { getHotelAccess } from '../services/subscription.js';
@@ -37,11 +37,11 @@ r.post('/upload-image', requirePerm('manage_menu', 'settings_access'), validate(
 const catS = z.object({ name: z.string().min(1).max(100), name_mr: z.string().max(100).nullish().or(z.literal('')), name_hi: z.string().max(100).nullish().or(z.literal('')), station: z.enum(['KITCHEN', 'BAR']).default('KITCHEN'), sort_order: z.number().int().default(0), is_active: z.boolean().default(true) });
 r.get('/categories', requirePerm('manage_menu', 'floor_view', 'take_orders'), ah(async (req, res) => res.json(await q('SELECT * FROM categories WHERE hotel_id=? AND is_deleted=0 ORDER BY sort_order,id', [H(req)]))));
 r.post('/categories', requirePerm('manage_menu'), validate(catS), ah(async (req, res) => {
-  const b = req.body; const [x] = await (await import('../db.js')).pool.query('INSERT INTO categories (hotel_id,name,name_mr,name_hi,station,sort_order,is_active) VALUES (?,?,?,?,?,?,?)', [H(req), b.name, b.name_mr || null, b.name_hi || null, b.station, b.sort_order, b.is_active ? 1 : 0]);
+  const b = req.body; const [x] = await pool.query('INSERT INTO categories (hotel_id,name,name_mr,name_hi,station,sort_order,is_active) VALUES (?,?,?,?,?,?,?)', [H(req), b.name, b.name_mr || null, b.name_hi || null, b.station, b.sort_order, b.is_active ? 1 : 0]);
   res.status(201).json({ id: x.insertId });
 }));
 r.put('/categories/:id', requirePerm('manage_menu'), validate(catS), ah(async (req, res) => {
-  const b = req.body; const [x] = await (await import('../db.js')).pool.query('UPDATE categories SET name=?,name_mr=?,name_hi=?,station=?,sort_order=?,is_active=? WHERE id=? AND hotel_id=?', [b.name, b.name_mr || null, b.name_hi || null, b.station, b.sort_order, b.is_active ? 1 : 0, +req.params.id, H(req)]);
+  const b = req.body; const [x] = await pool.query('UPDATE categories SET name=?,name_mr=?,name_hi=?,station=?,sort_order=?,is_active=? WHERE id=? AND hotel_id=?', [b.name, b.name_mr || null, b.name_hi || null, b.station, b.sort_order, b.is_active ? 1 : 0, +req.params.id, H(req)]);
   if (!x.affectedRows) throw notFound(); res.json({ ok: true });
 }));
 r.delete('/categories/:id', requirePerm('manage_menu'), ah(async (req, res) => { await q('UPDATE categories SET is_deleted=1 WHERE id=? AND hotel_id=?', [+req.params.id, H(req)]); res.json({ ok: true }); }));
@@ -58,20 +58,20 @@ r.get('/items', requirePerm('manage_menu', 'floor_view', 'take_orders'), ah(asyn
 }));
 r.post('/items', requirePerm('manage_menu'), validate(itemS), ah(async (req, res) => {
   const b = req.body; await ensureCat(req, b.category_id);
-  const [x] = await (await import('../db.js')).pool.query('INSERT INTO menu_items (hotel_id,category_id,name,name_mr,name_hi,description,price,is_veg,is_bestseller,spice_level,image_url,is_available,sort_order) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',
+  const [x] = await pool.query('INSERT INTO menu_items (hotel_id,category_id,name,name_mr,name_hi,description,price,is_veg,is_bestseller,spice_level,image_url,is_available,sort_order) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',
     [H(req), b.category_id, b.name, b.name_mr || null, b.name_hi || null, b.description || null, b.price, b.is_veg ? 1 : 0, b.is_bestseller ? 1 : 0, b.spice_level || null, b.image_url || null, b.is_available ? 1 : 0, b.sort_order]);
   res.status(201).json({ id: x.insertId });
 }));
 r.put('/items/:id', requirePerm('manage_menu'), validate(itemS), ah(async (req, res) => {
   const b = req.body; await ensureCat(req, b.category_id);
-  const [x] = await (await import('../db.js')).pool.query('UPDATE menu_items SET category_id=?,name=?,name_mr=?,name_hi=?,description=?,price=?,is_veg=?,is_bestseller=?,spice_level=?,image_url=?,is_available=?,sort_order=? WHERE id=? AND hotel_id=?',
+  const [x] = await pool.query('UPDATE menu_items SET category_id=?,name=?,name_mr=?,name_hi=?,description=?,price=?,is_veg=?,is_bestseller=?,spice_level=?,image_url=?,is_available=?,sort_order=? WHERE id=? AND hotel_id=?',
     [b.category_id, b.name, b.name_mr || null, b.name_hi || null, b.description || null, b.price, b.is_veg ? 1 : 0, b.is_bestseller ? 1 : 0, b.spice_level || null, b.image_url || null, b.is_available ? 1 : 0, b.sort_order, +req.params.id, H(req)]);
   if (!x.affectedRows) throw notFound(); res.json({ ok: true });
 }));
 r.delete('/items/:id', requirePerm('manage_menu'), ah(async (req, res) => { await q('UPDATE menu_items SET is_deleted=1 WHERE id=? AND hotel_id=?', [+req.params.id, H(req)]); res.json({ ok: true }); }));
 r.post('/items/:id/options', requirePerm('manage_menu'), validate(z.object({ type: z.enum(['VARIANT', 'ADDON']), name: z.string().min(1).max(100), price_delta: z.number().min(-10000).max(10000).default(0) })), ah(async (req, res) => {
   if (!(await one('SELECT id FROM menu_items WHERE id=? AND hotel_id=?', [+req.params.id, H(req)]))) throw notFound();
-  const [x] = await (await import('../db.js')).pool.query('INSERT INTO item_options (hotel_id,item_id,type,name,price_delta) VALUES (?,?,?,?,?)', [H(req), +req.params.id, req.body.type, req.body.name, req.body.price_delta]);
+  const [x] = await pool.query('INSERT INTO item_options (hotel_id,item_id,type,name,price_delta) VALUES (?,?,?,?,?)', [H(req), +req.params.id, req.body.type, req.body.name, req.body.price_delta]);
   res.status(201).json({ id: x.insertId });
 }));
 r.put('/items/:id/half-full', requirePerm('manage_menu'), validate(z.object({ enabled: z.boolean(), half_price: z.number().min(0).max(100000).optional() })), ah(async (req, res) => {
@@ -259,7 +259,7 @@ r.delete('/tables/:id', requirePerm('manage_tables_qr'), ah(async (req, res) => 
   await q('UPDATE dining_tables SET is_deleted=1, number=CONCAT(number,"~",id) WHERE id=?', [t.id]); res.json({ ok: true });
 }));
 r.post('/tables/:id/regenerate-token', requirePerm('manage_tables_qr'), ah(async (req, res) => {
-  const [x] = await (await import('../db.js')).pool.query('UPDATE dining_tables SET qr_token=? WHERE id=? AND hotel_id=?', [newToken(), +req.params.id, H(req)]);
+  const [x] = await pool.query('UPDATE dining_tables SET qr_token=? WHERE id=? AND hotel_id=?', [newToken(), +req.params.id, H(req)]);
   if (!x.affectedRows) throw notFound();
   await tx(c => audit(c, { hotelId: H(req), userId: req.user.id, action: 'QR_TOKEN_REGENERATED', entity: 'table', entityId: +req.params.id }));
   res.json({ ok: true });
@@ -287,7 +287,7 @@ r.post('/users', requirePerm('manage_staff'), validate(z.object({
   if (access.limits && cnt >= access.limits.maxStaff) throw forbidden(`Your ${access.plan} plan allows ${access.limits.maxStaff} staff users.`, 'PLAN_LIMIT');
   if (req.body.role === 'MANAGER' && !['OWNER', 'SUPER_ADMIN'].includes(req.user.role)) throw forbidden('Only the owner or super admin can add managers');
   const permsJson = req.body.permissions ? JSON.stringify(req.body.permissions) : null;
-  const [x] = await (await import('../db.js')).pool.query('INSERT INTO users (hotel_id,name,email,password_hash,pin_hash,role,permissions_json) VALUES (?,?,?,?,?,?,?)',
+  const [x] = await pool.query('INSERT INTO users (hotel_id,name,email,password_hash,pin_hash,role,permissions_json) VALUES (?,?,?,?,?,?,?)',
     [H(req), req.body.name, req.body.email.toLowerCase(), await bcrypt.hash(req.body.password, 10), req.body.pin ? await bcrypt.hash(req.body.pin, 10) : null, req.body.role, permsJson]);
   res.status(201).json({ id: x.insertId });
 }));
@@ -312,7 +312,7 @@ r.patch('/users/:id', requirePerm('manage_staff'), validate(z.object({
 // ---------- Settings & Bank Payouts (hotel row is always the token's hotel) ----------
 r.get('/settings', requirePerm('settings_access', 'billing_payments', 'manage_tables_qr', 'manage_menu', 'view_reports'), ah(async (req, res) => {
   const h = await one('SELECT name,slug,gstin,address,phone,tax_percent,service_charge_percent,discount_limit_percent,pending_alert_minutes,tz_offset_minutes,brand_color,logo_url,bill_prefix,is_open,has_bar,upi_id,upi_name,bank_account_name,bank_name,bank_account_number,bank_ifsc,google_review_url,gateway_provider,gateway_key_id,(gateway_secret_enc IS NOT NULL) has_secret,(gateway_webhook_secret_enc IS NOT NULL) has_webhook_secret,webhook_key FROM hotels WHERE id=?', [H(req)]);
-  res.json({ ...h, webhookUrl: `<YOUR_API_URL>/api/webhooks/razorpay/${h.webhook_key}`, access: await getHotelAccess(H(req)) });
+  res.json({ ...h, webhookUrl: `${config.appUrl}/api/webhooks/razorpay/${h.webhook_key}`, access: await getHotelAccess(H(req)) });
 }));
 r.put('/settings', OWN, validate(z.object({ name: z.string().min(1).max(150), gstin: z.string().max(20).nullish(), address: z.string().max(300).nullish(), phone: z.string().max(30).nullish(),
   tax_percent: z.number().min(0).max(40), service_charge_percent: z.number().min(0).max(30), discount_limit_percent: z.number().min(0).max(100), pending_alert_minutes: z.number().int().min(1).max(240),
