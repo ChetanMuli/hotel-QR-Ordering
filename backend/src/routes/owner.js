@@ -332,9 +332,29 @@ r.put('/bank', OWN, validate(z.object({
   bank_ifsc: z.string().max(20).nullish(),
 })), ah(async (req, res) => {
   const b = req.body;
+  const upiId = b.upi_id?.trim() || null;
+  const upiName = b.upi_name?.trim() || null;
+  const accHolder = b.bank_account_name?.trim() || null;
+  const bankName = b.bank_name?.trim() || null;
+  const accNo = b.bank_account_number?.replace(/\s+/g, '').trim() || null;
+  const ifsc = b.bank_ifsc?.trim().toUpperCase() || null;
+
+  if (upiId && !/^[a-zA-Z0-9._-]{2,}@[a-zA-Z0-9.-]{2,}$/.test(upiId)) {
+    throw bad('Invalid UPI ID format (e.g. hotelname@okaxis or 9876543210@ybl)');
+  }
+  if (accNo && !/^\d{9,18}$/.test(accNo)) {
+    throw bad('Bank Account Number must be 9 to 18 digits');
+  }
+  if (ifsc && !/^[A-Z]{4}0[A-Z0-9]{6}$/.test(ifsc)) {
+    throw bad('Invalid IFSC code (must be 11 characters, e.g. HDFC0001234)');
+  }
+  if ((accNo && !ifsc) || (ifsc && !accNo)) {
+    throw bad('Please provide both Bank Account Number and IFSC Code together');
+  }
+
   await q('UPDATE hotels SET upi_id=?,upi_name=?,bank_account_name=?,bank_name=?,bank_account_number=?,bank_ifsc=? WHERE id=?',
-    [b.upi_id?.trim() || null, b.upi_name?.trim() || null, b.bank_account_name?.trim() || null, b.bank_name?.trim() || null, b.bank_account_number?.trim() || null, b.bank_ifsc?.trim().toUpperCase() || null, H(req)]);
-  await tx(c => audit(c, { hotelId: H(req), userId: req.user.id, action: 'BANK_DETAILS_UPDATED', entity: 'hotel', entityId: H(req), after: { upi_id: b.upi_id || null, bank_name: b.bank_name || null, bank_ifsc: b.bank_ifsc || null } }));
+    [upiId, upiName, accHolder, bankName, accNo, ifsc, H(req)]);
+  await tx(c => audit(c, { hotelId: H(req), userId: req.user.id, action: 'BANK_DETAILS_UPDATED', entity: 'hotel', entityId: H(req), after: { upi_id: upiId, bank_name: bankName, bank_ifsc: ifsc } }));
   res.json({ ok: true });
 }));
 r.put('/gateway', OWN, validate(z.object({ provider: z.enum(['RAZORPAY', 'MOCK', 'NONE']), key_id: z.string().max(120).optional(), key_secret: z.string().max(200).optional(), webhook_secret: z.string().max(200).optional(), upi_id: z.string().max(120).nullish(), upi_name: z.string().max(120).nullish() })), ah(async (req, res) => {

@@ -221,3 +221,39 @@ test('transfer and merge tables', async () => {
   assert.equal((await call('POST', `/api/staff/tables/${t4.id}/merge`, { token: mgr, body: { intoTableId: t2.id } })).status, 200);
   const d = (await call('GET', `/api/staff/tables/${t2.id}`, { token: mgr })).body; assert.equal(d.orders.length, 2);
 });
+
+test('bank validation & guest UPI claim -> staff reject -> re-claim -> staff verify settles table', async () => {
+  const badBank = await call('PUT', '/api/owner/bank', { token: T.owner, body: { upi_id: 'invalid-no-at', bank_ifsc: 'BAD', bank_account_number: '123' } });
+  assert.equal(badBank.status, 400);
+  const okBank = await call('PUT', '/api/owner/bank', { token: T.owner, body: { upi_id: 'hotel@okaxis', upi_name: 'Demo Hotel', bank_account_name: 'Demo Hotel', bank_name: 'HDFC Bank', bank_account_number: '50200019283746', bank_ifsc: 'HDFC0001234' } });
+  assert.equal(okBank.status, 200);
+
+  const tables = (await call('GET', '/api/owner/tables', { token: T.owner })).body;
+  const free = tables.find(x => x.id !== T.t2.id);
+  const s = await scan('demo-hotel', free.qr_token);
+  assert.equal(s.hotel.bankIfsc, 'HDFC0001234');
+  await call('POST', '/api/guest/orders', { token: s.guestToken, body: { items: [{ menuItemId: T.menu[0].items[0].id, qty: 1 }] } });
+
+  const claim1 = await call('POST', '/api/guest/upi-notify', { token: s.guestToken, body: { reference: 'UTR1111' } });
+  assert.equal(claim1.status, 200);
+  assert.equal(claim1.body.upiNotified, true);
+
+  const pv1 = (await call('GET', '/api/staff/pending-verifications', { token: T.cashier })).body;
+  assert.ok(pv1.some(v => v.paymentId === claim1.body.paymentId && v.reference === 'UTR1111'));
+
+  const rej = await call('POST', `/api/staff/payments/${claim1.body.paymentId}/reject`, { token: T.cashier, body: { reason: 'Not credited' } });
+  assert.equal(rej.status, 200);
+
+  const claim2 = await call('POST', '/api/guest/upi-notify', { token: s.guestToken, body: { reference: 'UTR2222' } });
+  assert.equal(claim2.status, 200);
+  const sAfter = await scan('demo-hotel', free.qr_token);
+  assert.equal(sAfter.session.pendingUpiVerifications.length, 1);
+  assert.equal(sAfter.session.pendingUpiVerifications[0].reference, 'UTR2222');
+
+  const ver = await call('POST', `/api/staff/payments/${claim2.body.paymentId}/verify`, { token: T.cashier });
+  assert.equal(ver.status, 200);
+  assert.equal(ver.body.closed, true);
+
+  const afterTables = (await call('GET', '/api/staff/tables', { token: T.cashier })).body;
+  assert.equal(afterTables.find(x => x.id === free.id).state, 'AVAILABLE');
+});

@@ -58,6 +58,18 @@ table.zebra tbody tr:hover { background: #F9FAFB; }
 ::-webkit-scrollbar-thumb { background: #CBD5E1; border-radius: 999px; }
 ::-webkit-scrollbar-track { background: transparent; }
 
+/* Hide scrollbars cleanly where touch swipe is used */
+.no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
+
+@keyframes splashBarSweep {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(250%); }
+}
+.animate-splash-sweep {
+  animation: splashBarSweep 1.3s ease-in-out infinite;
+}
+
 @media print {
   body * { visibility: hidden; }
   .print-area, .print-area * { visibility: visible; }

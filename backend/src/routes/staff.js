@@ -4,7 +4,7 @@ import { q, one, tx } from '../db.js';
 import { ah, bad, forbidden, notFound, conflict, audit, r2 } from '../utils.js';
 import { auth, subscriptionGuard, requirePerm, validate } from '../middleware.js';
 import { placeOrder, cancelOrderItem, setItemStatus, sessionSnapshot, refreshOrderStatus } from '../services/orders.js';
-import { generateBill, updateBillAdjustments, reopenBill, recordManualPayment, computeTotals } from '../services/billing.js';
+import { generateBill, updateBillAdjustments, reopenBill, recordManualPayment, computeTotals, settle } from '../services/billing.js';
 import { createOnlinePayment, syncPendingPayments, buildUpiUri } from '../services/payments.js';
 import { billPdf, tablePdf, toCsv, tableXlsx } from '../services/pdf.js';
 import { loadMenu } from './public.js';
@@ -50,7 +50,18 @@ r.get('/tables/:id', requirePerm(...FLOOR), ah(async (req, res) => {
   const preview = snap ? computeTotals(hotel, snap.subtotal) : null;
   const due = snap?.bill && snap.bill.status === 'PENDING' ? r2(snap.bill.total - snap.bill.paid_amount) : preview?.total || 0;
   const upiUri = due > 0 ? buildUpiUri(hotel, due, `${snap?.bill ? `Bill ${snap.bill.bill_number} ` : ''}Table ${t.number}`, snap?.bill?.bill_number || null) : null;
-  res.json({ table: { id: t.id, number: t.number, floor: t.floor, area: t.area, state: t.state, qr_token: t.qr_token, slug: hotel.slug }, ...snap, preview, upiUri, upiId: hotel.upi_id || null, timeline });
+  const pendingVerifications = snap?.bill
+    ? await q("SELECT id, amount, reference, created_at FROM payments WHERE bill_id=? AND is_manual=1 AND status='PENDING' ORDER BY id DESC", [snap.bill.id])
+    : [];
+  const hotelBank = {
+    upiId: hotel.upi_id || null,
+    upiName: hotel.upi_name || hotel.name,
+    bankAccountName: hotel.bank_account_name || null,
+    bankName: hotel.bank_name || null,
+    bankAccountMask: hotel.bank_account_number ? '••••' + hotel.bank_account_number.slice(-4) : null,
+    bankIfsc: hotel.bank_ifsc || null,
+  };
+  res.json({ table: { id: t.id, number: t.number, floor: t.floor, area: t.area, state: t.state, qr_token: t.qr_token, slug: hotel.slug }, ...snap, preview, upiUri, upiId: hotel.upi_id || null, pendingVerifications, hotelBank, timeline });
 }));
 
 // Staff order on behalf of a table (source = STAFF)
@@ -185,6 +196,57 @@ r.patch('/bills/:id', requirePerm('billing_payments'), validate(z.object({ disco
   ah(async (req, res) => res.json(await tx((conn, emit) => updateBillAdjustments(conn, emit, { hotelId: req.user.hotelId, billId: +req.params.id, discount: req.body.discount, tip: req.body.tip, user: req.user })))));
 r.post('/bills/:id/payments', requirePerm('billing_payments'), validate(z.object({ mode: z.enum(['CASH', 'ONLINE', 'CARD']), amount: z.number().positive(), received: z.number().positive().optional(), reference: z.string().max(100).optional() })),
   ah(async (req, res) => res.status(201).json(await tx((conn, emit) => recordManualPayment(conn, emit, { hotelId: req.user.hotelId, billId: +req.params.id, ...req.body, user: req.user })))));
+
+// Verify or reject guest-submitted UPI/Bank payment claims
+r.get('/pending-verifications', requirePerm('billing_payments', 'floor_view'), ah(async (req, res) => {
+  const rows = await q(`SELECT p.id paymentId, p.bill_id billId, p.amount, p.reference, p.created_at createdAt,
+      b.bill_number billNumber, b.total billTotal, b.paid_amount paidAmount,
+      t.id tableId, t.number tableNumber, t.floor tableFloor, t.area tableArea,
+      TIMESTAMPDIFF(MINUTE, p.created_at, UTC_TIMESTAMP()) waitingMinutes
+    FROM payments p
+    JOIN bills b ON b.id=p.bill_id
+    JOIN table_sessions s ON s.id=b.session_id
+    JOIN dining_tables t ON t.id=s.table_id
+    WHERE p.hotel_id=? AND p.status='PENDING' AND p.is_manual=1 AND b.status='PENDING'
+    ORDER BY p.created_at ASC`, [req.user.hotelId]);
+  res.json(rows);
+}));
+
+r.post('/payments/:id/verify', requirePerm('billing_payments'), ah(async (req, res) => {
+  const out = await tx(async (conn, emit) => {
+    const p = await one('SELECT * FROM payments WHERE id=? AND hotel_id=? FOR UPDATE', [+req.params.id, req.user.hotelId], conn);
+    if (!p) throw notFound('Payment claim not found');
+    if (p.status !== 'PENDING') throw conflict('This payment claim was already processed');
+    const bill = await one('SELECT * FROM bills WHERE id=? FOR UPDATE', [p.bill_id], conn);
+    if (!bill || bill.status !== 'PENDING') throw conflict('Bill is not pending');
+    const due = r2(bill.total - bill.paid_amount);
+    const applyAmt = Math.min(r2(p.amount), due);
+    if (applyAmt <= 0) throw bad('Bill already settled');
+    await conn.query("UPDATE payments SET status='SUCCESS', amount=?, confirmed_user_id=?, confirmed_at=UTC_TIMESTAMP() WHERE id=?", [applyAmt, req.user.id, p.id]);
+    const sess = await one('SELECT table_id FROM table_sessions WHERE id=?', [bill.session_id], conn);
+    await conn.query("UPDATE waiter_calls SET status='DONE', resolved_at=UTC_TIMESTAMP() WHERE table_id=? AND type='UPI' AND status='OPEN'", [sess.table_id]);
+    await audit(conn, { hotelId: req.user.hotelId, userId: req.user.id, action: 'PAYMENT_VERIFIED', entity: 'payment', entityId: p.id, after: { mode: p.mode, amount: applyAmt, reference: p.reference } });
+    return await settle(conn, emit, bill.id, req.user.id);
+  });
+  res.json({ ok: true, ...out });
+}));
+
+r.post('/payments/:id/reject', requirePerm('billing_payments'), validate(z.object({ reason: z.string().max(200).optional() })), ah(async (req, res) => {
+  await tx(async (conn, emit) => {
+    const p = await one('SELECT * FROM payments WHERE id=? AND hotel_id=? FOR UPDATE', [+req.params.id, req.user.hotelId], conn);
+    if (!p) throw notFound('Payment claim not found');
+    if (p.status !== 'PENDING') throw conflict('Already processed');
+    await conn.query("UPDATE payments SET status='CANCELLED' WHERE id=?", [p.id]);
+    const bill = await one('SELECT session_id FROM bills WHERE id=?', [p.bill_id], conn);
+    const sess = bill && await one('SELECT table_id FROM table_sessions WHERE id=?', [bill.session_id], conn);
+    if (sess) {
+      await conn.query("UPDATE waiter_calls SET status='DONE', resolved_at=UTC_TIMESTAMP() WHERE table_id=? AND type='UPI' AND status='OPEN'", [sess.table_id]);
+      emit(req.user.hotelId, 'payment.rejected', { paymentId: p.id, tableId: sess.table_id, reason: req.body.reason || 'Payment not credited yet' }, sess.table_id);
+    }
+    await audit(conn, { hotelId: req.user.hotelId, userId: req.user.id, action: 'PAYMENT_REJECTED', entity: 'payment', entityId: p.id, reason: req.body.reason || 'Not received in bank' });
+  });
+  res.json({ ok: true });
+}));
 // Dynamic payment QR (uses payment gateway link if configured, or falls back to hotel's direct UPI QR for exact amount)
 r.post('/bills/:id/online-link', requirePerm('billing_payments'), ah(async (req, res) => {
   try {

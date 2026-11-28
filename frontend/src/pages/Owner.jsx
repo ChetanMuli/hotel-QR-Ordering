@@ -1079,9 +1079,20 @@ export function BankAdmin() {
             {bank.upi_id ? `✓ Active UPI: ${bank.upi_id}` : '⚠️ UPI ID not linked yet'}
           </div>
         </div>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 mt-3 pt-3 border-t border-emerald-200/70 text-xs">
+          <div className={`rounded-xl px-3 py-2 border ${bank.bank_account_number && bank.bank_ifsc ? 'bg-white border-emerald-300 text-emerald-900' : 'bg-white/70 border-slate-200 text-slate-500'}`}>
+            <b>1. Bank Account:</b> {bank.bank_account_number && bank.bank_ifsc ? `✓ ${bank.bank_name || 'Linked'} (••••${bank.bank_account_number.slice(-4)})` : 'Pending (A/C + IFSC)'}
+          </div>
+          <div className={`rounded-xl px-3 py-2 border ${bank.upi_id ? 'bg-white border-emerald-300 text-emerald-900' : 'bg-white/70 border-slate-200 text-slate-500'}`}>
+            <b>2. Direct UPI VPA:</b> {bank.upi_id ? `✓ ${bank.upi_id}` : 'Pending (e.g. hotel@okaxis)'}
+          </div>
+          <div className={`rounded-xl px-3 py-2 border ${bank.upi_id ? 'bg-white border-emerald-300 text-emerald-900' : 'bg-white/70 border-slate-200 text-slate-500'}`}>
+            <b>3. Cashier Verification:</b> {bank.upi_id ? '✓ Guest UPI claims notify Counter' : 'Waiting for Step 2'}
+          </div>
+        </div>
       </div>
 
-      <div className="grid lg:grid-cols-2 gap-4">
+      <div className="grid md:grid-cols-2 gap-4">
         <div className="card space-y-2">
           <h3 className="font-heading font-semibold">1. Bank Account &amp; Direct UPI Details</h3>
           {dis && <p className="text-xs text-amber-700 bg-amber-50 p-2 rounded-lg">Read-only view: Only the Hotel Owner or Super Admin can change bank details.</p>}
@@ -1090,8 +1101,8 @@ export function BankAdmin() {
             <Field label="Bank Name"><input className="input" disabled={dis} placeholder="e.g. HDFC Bank, SBI, ICICI" value={bank.bank_name} onChange={e => setBank({ ...bank, bank_name: e.target.value })} /></Field>
           </div>
           <div className="grid sm:grid-cols-2 gap-2">
-            <Field label="Bank Account Number"><input className="input" disabled={dis} placeholder="e.g. 50200019283746" value={bank.bank_account_number} onChange={e => setBank({ ...bank, bank_account_number: e.target.value })} /></Field>
-            <Field label="IFSC Code"><input className="input uppercase" disabled={dis} placeholder="e.g. HDFC0001234" value={bank.bank_ifsc} onChange={e => setBank({ ...bank, bank_ifsc: e.target.value.toUpperCase() })} /></Field>
+            <Field label="Bank Account Number (9-18 digits)"><input className="input font-mono" inputMode="numeric" disabled={dis} placeholder="e.g. 50200019283746" value={bank.bank_account_number} onChange={e => setBank({ ...bank, bank_account_number: e.target.value.replace(/\D/g, '') })} /></Field>
+            <Field label="IFSC Code (11 chars)"><input className="input uppercase font-mono" maxLength={11} disabled={dis} placeholder="e.g. HDFC0001234" value={bank.bank_ifsc} onChange={e => setBank({ ...bank, bank_ifsc: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '') })} /></Field>
           </div>
 
           <div className="rounded-xl bg-slate-50 border p-3 space-y-2 mt-2">

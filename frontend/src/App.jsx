@@ -171,9 +171,9 @@ function StaffLayout() {
   );
 
   return (
-    <div className="min-h-screen flex flex-col md:flex-row bg-soft text-ink" style={{ '--brand': brandHex }}>
-      {/* Mobile Top Header Bar */}
-      <header className="md:hidden sticky top-0 z-30 bg-white border-b border-slate-200 px-3.5 py-2.5 flex items-center justify-between gap-2 print:hidden">
+    <div className="min-h-screen flex flex-col lg:flex-row bg-soft text-ink" style={{ '--brand': brandHex }}>
+      {/* Mobile & Tablet Top Header Bar */}
+      <header className="lg:hidden sticky top-0 z-30 bg-white border-b border-slate-200 px-3.5 md:px-5 py-2.5 flex items-center justify-between gap-2 print:hidden">
         <div className="flex items-center gap-2.5 min-w-0">
           <div className="w-9 h-9 rounded-xl bg-orange-50 border border-orange-200 text-brand grid place-items-center font-heading font-bold text-sm shrink-0">
             {isSuper ? 'SA' : (hotel?.name?.[0] || 'H')}
@@ -193,7 +193,7 @@ function StaffLayout() {
       </header>
 
       {/* Desktop Sticky Sidebar */}
-      <aside className="hidden md:flex md:w-64 md:sticky md:top-0 md:h-screen md:overflow-y-auto shrink-0 bg-white border-r border-slate-200 flex-col gap-1 p-3.5 print:hidden z-30">
+      <aside className="hidden lg:flex lg:w-64 lg:sticky lg:top-0 lg:h-screen lg:overflow-y-auto shrink-0 bg-white border-r border-slate-200 flex-col gap-1 p-3.5 print:hidden z-30">
         <div className="flex items-center gap-2.5 px-2.5 py-2.5 rounded-2xl bg-slate-50 border border-slate-200/70 mb-2">
           <div className="w-9 h-9 rounded-xl bg-brand text-white grid place-items-center font-heading font-bold text-sm shrink-0 shadow-sm">
             {isSuper ? 'SA' : (hotel?.name?.[0] || 'H')}
@@ -211,9 +211,9 @@ function StaffLayout() {
         </button>
       </aside>
 
-      {/* Mobile Slide-Over Menu Drawer */}
+      {/* Mobile & Tablet Slide-Over Menu Drawer */}
       {mobileNavOpen && (
-        <div className="md:hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-[1px] flex justify-end print:hidden" onClick={() => setMobileNavOpen(false)}>
+        <div className="lg:hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-[1px] flex justify-end print:hidden" onClick={() => setMobileNavOpen(false)}>
           <div className="w-72 max-w-[85vw] bg-white h-full overflow-y-auto p-4 flex flex-col gap-1 shadow-float" onClick={e => e.stopPropagation()}>
             <div className="flex items-center justify-between pb-3 mb-2 border-b border-slate-100">
               <div>
@@ -233,7 +233,7 @@ function StaffLayout() {
         </div>
       )}
 
-      <main className="flex-1 min-w-0 pb-24 md:pb-6">
+      <main className="flex-1 min-w-0 pb-24 lg:pb-6">
         {calls.length > 0 && (
           <div className="bg-amber-50/90 border-b border-amber-200 px-3 md:px-5 py-2 flex flex-wrap items-center gap-2 print:hidden">
             <span className="text-xs font-bold text-amber-900 uppercase tracking-wide">🔔 Live Alerts ({calls.length})</span>
@@ -260,8 +260,8 @@ function StaffLayout() {
         ) : <Outlet />}
       </main>
 
-      {/* Mobile Fixed Bottom Quick Nav (Slightly larger touch-friendly bar) */}
-      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-30 bg-white border-t border-slate-200 grid grid-cols-4 px-1.5 py-2.5 pb-[calc(0.6rem+env(safe-area-inset-bottom))] shadow-[0_-2px_10px_rgba(15,23,42,0.04)] print:hidden">
+      {/* Mobile & Tablet Fixed Bottom Quick Nav */}
+      <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-30 bg-white border-t border-slate-200 grid grid-cols-4 px-1.5 md:px-6 py-2.5 pb-[calc(0.6rem+env(safe-area-inset-bottom))] shadow-[0_-2px_10px_rgba(15,23,42,0.04)] print:hidden">
         {mobileQuickLinks.map(([to, short, icon]) => (
           <NavLink
             key={to}

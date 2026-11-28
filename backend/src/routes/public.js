@@ -26,8 +26,11 @@ async function summary(hotel, table) {
   const paid = bill ? bill.paid_amount : 0;
   const amountDue = r2(totals.total - paid);
   const upiUri = amountDue > 0 ? buildUpiUri(hotel, amountDue, `${bill ? `Bill ${bill.bill_number} ` : ''}Table ${table.number}`, bill?.bill_number || `T${table.number}S${snap.session.id}`) : null;
+  const pendingUpiVerifications = bill
+    ? await q("SELECT id, amount, reference, created_at FROM payments WHERE bill_id=? AND is_manual=1 AND mode='ONLINE' AND status='PENDING' ORDER BY id DESC", [bill.id])
+    : [];
   return { sessionId: snap.session.id, status: snap.session.status, locked: snap.session.status !== 'OPEN', billId: bill?.id || null, billNumber: bill?.bill_number || null, billGenerated: !!bill,
-    subtotal: totals.subtotal, discount: totals.discount, serviceCharge: totals.service_charge, tax: totals.tax, tip: totals.tip, total: totals.total, paid, amountDue, upiUri,
+    subtotal: totals.subtotal, discount: totals.discount, serviceCharge: totals.service_charge, tax: totals.tax, tip: totals.tip, total: totals.total, paid, amountDue, upiUri, pendingUpiVerifications,
     orders: snap.orders.map(o => ({ id: o.id, createdAt: o.created_at, source: o.source, items: o.items.map(i => ({ id: i.id, name: i.name, qty: i.qty, lineTotal: i.line_total, status: i.status, options: i.options, notes: i.notes })) })) };
 }
 const guestCtx = async g => {
@@ -52,7 +55,7 @@ publicRouter.get('/scan/:slug/:token', ah(async (req, res) => {
   const guestToken = jwt.sign({ typ: 'guest', hotelId: hotel.id, tableId: table.id }, config.jwtSecret, { expiresIn: '10h' });
   const onlineOk = !!providerFor(hotel) && !!access.limits?.onlinePayments;
   res.json({
-    hotel: { name: hotel.name, slug: hotel.slug, address: hotel.address || null, brandColor: hotel.brand_color, logoUrl: hotel.logo_url, taxPercent: hotel.tax_percent, multiLanguage: access.limits?.multiLanguage ?? true, hasBar: !!hotel.has_bar, upiId: hotel.upi_id || null, upiName: hotel.upi_name || hotel.name, googleReviewUrl: hotel.google_review_url || null },
+    hotel: { name: hotel.name, slug: hotel.slug, address: hotel.address || null, brandColor: hotel.brand_color, logoUrl: hotel.logo_url, taxPercent: hotel.tax_percent, multiLanguage: access.limits?.multiLanguage ?? true, hasBar: !!hotel.has_bar, upiId: hotel.upi_id || null, upiName: hotel.upi_name || hotel.name, bankAccountName: hotel.bank_account_name || null, bankName: hotel.bank_name || null, bankAccountNumber: hotel.bank_account_number || null, bankIfsc: hotel.bank_ifsc || null, googleReviewUrl: hotel.google_review_url || null },
     table: { id: table.id, number: table.number, floor: table.floor, area: table.area },
     orderingEnabled: access.orderingAllowed && !closed,
     orderingMessage: !access.orderingAllowed ? 'Ordering is temporarily unavailable. Please ask the staff.' : closed ? 'We are closed right now.' : '',
@@ -111,14 +114,22 @@ guestRouter.post('/upi-notify', orderLimiter, ah(async (req, res) => {
   if (!table.current_session_id) throw bad('Nothing to bill yet');
   const tip = Math.max(0, Math.min(5000, Number(req.body?.tip || 0))) || 0;
   const ref = typeof req.body?.reference === 'string' ? req.body.reference.trim().slice(0, 60) : '';
-  const bill = await tx(async (conn, emit) => {
+  const out = await tx(async (conn, emit) => {
     const b = await generateBill(conn, emit, { hotelId: req.guest.hotelId, sessionId: table.current_session_id, tip });
+    const due = r2(b.total - b.paid_amount);
+    if (due <= 0 || b.status === 'PAID') throw bad('Bill is already paid in full');
+    await conn.query("UPDATE payments SET status='CANCELLED' WHERE bill_id=? AND is_manual=1 AND mode='ONLINE' AND status='PENDING'", [b.id]);
+    const [pRes] = await conn.query(
+      "INSERT INTO payments (hotel_id,bill_id,mode,is_manual,amount,reference,status) VALUES (?,?,'ONLINE',1,?,?,'PENDING')",
+      [req.guest.hotelId, b.id, due, ref || 'Guest UPI Claim']
+    );
     const open = await one("SELECT id FROM waiter_calls WHERE table_id=? AND type='UPI' AND status='OPEN' AND created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 20 SECOND)", [table.id], conn);
     if (!open) await conn.query("INSERT INTO waiter_calls (hotel_id,table_id,type) VALUES (?,?,'UPI')", [req.guest.hotelId, table.id]);
-    emit(req.guest.hotelId, 'waiter.called', { tableId: table.id, tableNumber: table.number, tableArea: table.area, type: 'UPI', amount: b.total, reference: ref, at: Date.now() });
-    return b;
+    emit(req.guest.hotelId, 'payment.verification_requested', { paymentId: pRes.insertId, billId: b.id, tableId: table.id, tableNumber: table.number, amount: due, reference: ref || 'Guest UPI Claim' }, table.id);
+    emit(req.guest.hotelId, 'waiter.called', { tableId: table.id, tableNumber: table.number, tableArea: table.area, type: 'UPI', amount: due, reference: ref, at: Date.now() });
+    return { billId: b.id, paymentId: pRes.insertId, total: b.total, due, reference: ref || null, upiNotified: true };
   });
-  res.json({ billId: bill.id, total: bill.total, upiNotified: true });
+  res.json(out);
 }));
 guestRouter.post('/call-waiter', orderLimiter, ah(async (req, res) => {
   const { table } = await guestCtx(req.guest);

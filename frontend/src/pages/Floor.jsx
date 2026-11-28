@@ -12,17 +12,19 @@ function useFloor() {
   const [tables, setTables] = useState([]);
   const [counters, setCounters] = useState(null);
   const [pending, setPending] = useState([]);
+  const [verifications, setVerifications] = useState([]);
   const [offline, setOffline] = useState(false);
 
   const load = useCallback(async () => {
     if (!useAuth.getState().accessToken) return;
     try {
-      const [t, c, p] = await Promise.all([
+      const [t, c, p, v] = await Promise.all([
         api('/api/staff/tables'),
         api('/api/staff/counters'),
         api('/api/staff/pending'),
+        api('/api/staff/pending-verifications').catch(() => []),
       ]);
-      setTables(t); setCounters(c); setPending(p); setOffline(false);
+      setTables(t); setCounters(c); setPending(p); setVerifications(v || []); setOffline(false);
     } catch (e) {
       if (!e.status) setOffline(true);
       else push(errMsg(e), 'error');
@@ -31,13 +33,52 @@ function useFloor() {
 
   useEffect(() => { load(); const id = setInterval(load, 20000); return () => clearInterval(id); }, [load]);
   useSocket({ token }, () => { load(); }, load);
-  return { tables, counters, pending, offline, load };
+  return { tables, counters, pending, verifications, offline, load };
+}
+
+function UpiVerificationBanner({ verifications, onDone }) {
+  const push = useToast(s => s.push);
+  const [busyId, setBusyId] = useState(null);
+  if (!verifications?.length) return null;
+  const act = async (v, kind) => {
+    setBusyId(v.paymentId);
+    try {
+      const r = await api(`/api/staff/payments/${v.paymentId}/${kind}`, { method: 'POST', body: kind === 'reject' ? { reason: 'Payment not received in hotel bank/UPI app' } : undefined });
+      push(kind === 'verify' ? (r.closed ? `Table ${v.tableNumber} settled & freed ✓` : `Payment verified ✓`) : `Claim rejected for Table ${v.tableNumber}`, kind === 'verify' ? 'ok' : 'info');
+      onDone();
+    } catch (e) { push(errMsg(e), 'error'); } finally { setBusyId(null); }
+  };
+  return (
+    <div className="rounded-2xl border border-blue-200 bg-blue-50/80 p-3 space-y-2">
+      <div className="flex items-center justify-between gap-2">
+        <div className="text-xs font-bold text-blue-900 uppercase tracking-wide flex items-center gap-1.5">
+          <span className="w-2 h-2 rounded-full bg-blue-600 animate-ping" />
+          Pending Guest UPI / Bank Verifications ({verifications.length})
+        </div>
+        <span className="text-[11px] text-blue-700">Check PhonePe/GPay/Bank app then confirm</span>
+      </div>
+      <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2">
+        {verifications.map(v => (
+          <div key={v.paymentId} className="rounded-xl bg-white border border-blue-200/80 p-2.5 flex items-center justify-between gap-2 shadow-sm">
+            <div className="min-w-0">
+              <div className="text-xs font-bold text-ink">Table {v.tableNumber} · {money(v.amount)}</div>
+              <div className="text-[11px] text-slate-500 truncate">{v.billNumber} · Ref: <b>{v.reference || 'Guest Claim'}</b> · {v.waitingMinutes}m ago</div>
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button type="button" disabled={busyId === v.paymentId} onClick={() => act(v, 'verify')} className="btn btn-green !min-h-[32px] !py-1 !px-2.5 text-xs">✓ Verify</button>
+              <button type="button" disabled={busyId === v.paymentId} onClick={() => act(v, 'reject')} className="btn btn-ghost !min-h-[32px] !py-1 !px-2 text-xs text-red-600 border-red-200">✕</button>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
 }
 
 const Offline = () => <div className="bg-pend text-white text-center text-sm py-1.5">Offline — reconnecting…</div>;
 
 export function Manager() {
-  const { tables, counters, pending, offline, load } = useFloor();
+  const { tables, counters, pending, verifications, offline, load } = useFloor();
   const user = useAuth(s => s.user);
   const perms = user?.permissions || {};
   const [open, setOpen] = useState(null);
@@ -92,6 +133,10 @@ export function Manager() {
             </div>
           ))}
         </div>
+
+        {(perms.billing_payments || user?.role === 'SUPER_ADMIN') && (
+          <UpiVerificationBanner verifications={verifications} onDone={load} />
+        )}
 
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div className="flex gap-1.5 overflow-x-auto pb-0.5">
@@ -172,7 +217,7 @@ export function Manager() {
           {grouped.map(([areaName, areaTables]) => (
             <div key={areaName} className="space-y-2">
               <div className="text-xs font-semibold uppercase tracking-wider text-slate-500">{areaName}</div>
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-3">
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3">
                 {areaTables.map(t => <Tile key={t.id} t={t} onClick={() => setOpen(t.id)} />)}
               </div>
             </div>
@@ -281,7 +326,7 @@ function Tile({ t, onClick }) {
 }
 
 export function Cashier() {
-  const { tables, counters, offline, load } = useFloor();
+  const { tables, counters, verifications, offline, load } = useFloor();
   const [open, setOpen] = useState(null);
   const [bankInfo, setBankInfo] = useState(null);
   useEffect(() => { api('/api/owner/settings').then(setBankInfo).catch(() => {}); }, []);
@@ -309,6 +354,7 @@ export function Cashier() {
             <Link to="/bank" className="font-semibold underline">Configure Bank / UPI →</Link>
           </div>
         )}
+        <UpiVerificationBanner verifications={verifications} onDone={load} />
         <div className="card overflow-x-auto">
           <table className="w-full zebra">
             <thead><tr><th className="th">Table</th><th className="th">Floor &amp; Area</th><th className="th">Status</th><th className="th">Running total</th><th className="th">Due</th><th className="th">Waiting</th><th /></tr></thead>
@@ -559,6 +605,47 @@ export function TableDrawer({ tableId, onClose }) {
                     Apply
                   </button>
                 </div>
+
+                {d.hotelBank && (
+                  <div className={`rounded-xl px-2.5 py-2 text-[11px] border ${d.hotelBank.upiId ? 'bg-emerald-50/70 border-emerald-200 text-emerald-900' : 'bg-amber-50 border-amber-200 text-amber-900'}`}>
+                    <b>🏦 Settlement Account:</b>{' '}
+                    {d.hotelBank.upiId
+                      ? <>UPI <b>{d.hotelBank.upiId}</b>{d.hotelBank.bankName ? ` · ${d.hotelBank.bankName} ${d.hotelBank.bankAccountMask || ''}` : ''}</>
+                      : 'Hotel UPI ID not configured yet (Owner → Bank & UPI).'}
+                  </div>
+                )}
+
+                {d.pendingVerifications?.length > 0 && (
+                  <div className="rounded-xl bg-blue-50 border border-blue-200 p-2.5 space-y-2">
+                    <div className="text-[11px] font-bold text-blue-900 uppercase tracking-wide">⏳ Guest Claimed UPI Payment</div>
+                    {d.pendingVerifications.map(pv => (
+                      <div key={pv.id} className="bg-white rounded-lg border border-blue-200/80 p-2 flex items-center justify-between gap-2 text-xs">
+                        <div className="min-w-0">
+                          <div className="font-bold text-ink">{money(pv.amount)}</div>
+                          <div className="text-[11px] text-slate-500 truncate">Ref: <b>{pv.reference || 'Guest Claim'}</b></div>
+                        </div>
+                        <div className="flex gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => run(() => P(`/api/staff/payments/${pv.id}/verify`), 'Payment verified ✓').then(r => r?.closed && onClose())}
+                            className="btn btn-green !min-h-[32px] !py-1 !px-2.5 text-xs"
+                          >
+                            ✓ Verify &amp; Settle
+                          </button>
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => run(() => P(`/api/staff/payments/${pv.id}/reject`, { reason: 'Not received in bank/UPI app' }), 'Claim rejected')}
+                            className="btn btn-ghost !min-h-[32px] !py-1 !px-2 text-xs text-red-600 border-red-200"
+                          >
+                            ✕ Reject
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
 
                 <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-3 space-y-2.5">
                   <div className="grid grid-cols-3 gap-1.5">

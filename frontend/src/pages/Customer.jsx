@@ -50,6 +50,8 @@ export default function Customer() {
   const [collapsed, setCollapsed] = useState({});
   const [q, setQ] = useState('');
   const [vf, setVf] = useState('all'); // all | veg | nonveg | bar | best
+  const [spicyOnly, setSpicyOnly] = useState(false);
+  const [priceSort, setPriceSort] = useState('default'); // default | asc | desc
   const [cat, setCat] = useState(null);
   const [toast, setToast] = useState('');
   const [busy, setBusy] = useState(false);
@@ -58,14 +60,19 @@ export default function Customer() {
   const [upiQr, setUpiQr] = useState('');
   const [upiRef, setUpiRef] = useState('');
   const [upiNotified, setUpiNotified] = useState(false);
+  const [bankTransferOpen, setBankTransferOpen] = useState(false);
   const [reconnecting, setReconnecting] = useState(false);
   const [showSplash, setShowSplash] = useState(true);
+  const [splashPct, setSplashPct] = useState(18);
   const lastSess = useRef(null);
   const hasDataRef = useRef(false);
 
   useEffect(() => {
-    const id = setTimeout(() => setShowSplash(false), 1650);
-    return () => clearTimeout(id);
+    const t1 = setTimeout(() => setSplashPct(58), 260);
+    const t2 = setTimeout(() => setSplashPct(92), 820);
+    const t3 = setTimeout(() => setSplashPct(100), 1450);
+    const id = setTimeout(() => setShowSplash(false), 1850);
+    return () => { clearTimeout(t1); clearTimeout(t2); clearTimeout(t3); clearTimeout(id); };
   }, []);
 
   const flash = m => { setToast(m); setTimeout(() => setToast(''), 2800); };
@@ -142,6 +149,10 @@ export default function Customer() {
       localStorage.removeItem(storageKey);
       return;
     }
+    if (ev === 'payment.rejected') {
+      setUpiNotified(false);
+      flash(p.reason ? `Payment notice: ${p.reason}` : 'Payment not received yet — please retry or pay Cash');
+    }
     load();
   }, load);
 
@@ -157,8 +168,9 @@ export default function Customer() {
     if (vf === 'veg' && !i.is_veg) return false;
     if (vf === 'nonveg' && i.is_veg) return false;
     if (vf === 'best' && !i.is_bestseller) return false;
+    if (spicyOnly && !i.spice_level) return false;
     return true;
-  }, [q, vf]);
+  }, [q, vf, spicyOnly]);
 
   const visibleCats = useMemo(() => (data?.menu || [])
     .filter(c => vf !== 'bar' || c.station === 'BAR')
@@ -167,8 +179,13 @@ export default function Customer() {
 
   const items = useMemo(() => visibleCats
     .filter(c => !cat || c.id === cat)
-    .map(c => ({ ...c, items: c.items.filter(filterFn) }))
-    .filter(c => c.items.length), [visibleCats, cat, filterFn]);
+    .map(c => {
+      const filtered = c.items.filter(filterFn);
+      if (priceSort === 'asc') filtered.sort((a, b) => a.price - b.price);
+      else if (priceSort === 'desc') filtered.sort((a, b) => b.price - a.price);
+      return { ...c, items: filtered };
+    })
+    .filter(c => c.items.length), [visibleCats, cat, filterFn, priceSort]);
 
   const itemQtyInCart = itemId => cart.filter(c => c.item.id === itemId).reduce((s, c) => s + c.qty, 0);
 
@@ -307,31 +324,56 @@ export default function Customer() {
   }, [upiPayUri]);
 
   if (showSplash && !err) {
+    const stepText = splashPct < 45 ? 'Connecting to your table…' : splashPct < 90 ? 'Loading live digital menu…' : 'Ready to order!';
     return (
       <div
         onClick={() => setShowSplash(false)}
-        className="min-h-screen max-w-xl mx-auto bg-white flex flex-col items-center justify-between p-6 text-center relative overflow-hidden cursor-pointer select-none"
+        className="min-h-screen max-w-xl md:max-w-3xl lg:max-w-5xl mx-auto bg-gradient-to-b from-white via-slate-50/60 to-blue-50/40 flex flex-col items-center justify-between p-6 text-center relative overflow-hidden cursor-pointer select-none"
       >
-        <div className="pt-4 text-[11px] font-medium text-slate-400 tracking-wide">SMART DINE-IN QR</div>
-        <div className="space-y-4 my-auto">
-          <div className="w-20 h-20 rounded-3xl mx-auto bg-gradient-to-br from-orange-400 to-orange-500 text-white grid place-items-center shadow-lg shadow-orange-500/20 text-3xl font-heading font-bold">
-            K
+        <div className="pt-4 inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-50 border border-blue-100 text-[11px] font-semibold text-blue-700 tracking-wide">
+          <span className="w-2 h-2 rounded-full bg-blue-500 animate-ping" />
+          SMART QR ORDERING SYSTEM
+        </div>
+
+        <div className="space-y-5 my-auto w-full max-w-xs">
+          <div className="relative w-32 h-32 mx-auto grid place-items-center">
+            <div className="absolute inset-0 rounded-full border-2 border-dashed border-blue-400/50 animate-[spin_6s_linear_infinite]" />
+            <div className="absolute inset-1.5 rounded-full bg-blue-400/15 animate-pulse" />
+            <img
+              src="/kairoedge-logo.jpg"
+              alt="KairoEdge Technologies Pvt Ltd"
+              className="relative w-28 h-28 rounded-full object-cover shadow-lg ring-4 ring-white bg-white"
+            />
           </div>
-          <div className="space-y-1">
-            <div className="text-[11px] uppercase tracking-[0.2em] text-slate-400 font-semibold">Powered By</div>
-            <h1 className="font-heading text-xl font-bold text-ink leading-snug">
+
+          <div className="space-y-1.5">
+            <div className="text-[11px] uppercase tracking-[0.22em] text-slate-400 font-semibold">Powered By</div>
+            <h1 className="font-heading text-xl font-bold text-slate-900 leading-snug">
               KairoEdge Technologies Pvt Ltd
             </h1>
             {data?.hotel?.name && (
-              <p className="text-xs text-slate-500 pt-1">
-                Opening menu for <b className="text-brand">{data.hotel.name}</b>{data?.table?.number ? ` · Table ${data.table.number}` : ''}…
+              <p className="text-xs text-slate-600 pt-1">
+                Opening menu for <b className="text-brand">{data.hotel.name}</b>{data?.table?.number ? ` · Table ${data.table.number}` : ''}
               </p>
             )}
           </div>
-          <div className="w-28 h-1 bg-slate-100 rounded-full mx-auto overflow-hidden">
-            <div className="h-full bg-brand rounded-full animate-pulse w-2/3" />
+
+          <div className="space-y-2 pt-1">
+            <div className="w-full h-2 bg-slate-200/80 rounded-full overflow-hidden relative">
+              <div
+                className="h-full bg-gradient-to-r from-blue-700 via-sky-500 to-brand rounded-full transition-all duration-500 ease-out relative overflow-hidden"
+                style={{ width: `${splashPct}%` }}
+              >
+                <div className="absolute inset-0 w-1/2 bg-white/35 blur-[2px] animate-splash-sweep" />
+              </div>
+            </div>
+            <div className="flex items-center justify-between text-[11px] text-slate-500 font-medium">
+              <span>{stepText}</span>
+              <span className="tabular-nums font-semibold text-blue-700">{splashPct}%</span>
+            </div>
           </div>
         </div>
+
         <button type="button" onClick={() => setShowSplash(false)} className="pb-4 text-xs text-slate-400 hover:text-brand font-medium">
           Tap anywhere to continue →
         </button>
@@ -363,10 +405,11 @@ export default function Customer() {
     return <Thanks t={t} data={data} thanks={thanks} gt={gt} onNew={() => { setThanks(null); setTab('menu'); lastSess.current = null; load(); }} />;
   }
 
-  const activeFilterCount = (vf !== 'all' ? 1 : 0) + (cat ? 1 : 0);
+  const activeFilterCount = (vf !== 'all' ? 1 : 0) + (cat ? 1 : 0) + (spicyOnly ? 1 : 0) + (priceSort !== 'default' ? 1 : 0);
+  const matchingCount = items.reduce((a, c) => a + c.items.length, 0);
 
   return (
-    <div className="min-h-screen bg-white max-w-xl mx-auto flex flex-col relative pb-28">
+    <div className={`min-h-screen bg-white max-w-xl md:max-w-3xl lg:max-w-5xl mx-auto flex flex-col relative ${cartCount > 0 && (tab === 'menu' || tab === 'home') ? 'pb-40 md:pb-32' : 'pb-24'}`}>
       {/* HOME SPLASH TAB (PetPooja welcome style) */}
       {tab === 'home' ? (
         <div className="min-h-screen flex flex-col justify-between relative overflow-hidden bg-white px-5 py-8 pb-28">
@@ -444,8 +487,9 @@ export default function Customer() {
                   </button>
                 )}
               </div>
-              <div className="pt-3 border-t border-slate-100 text-[10px] text-slate-400">
-                Powered by <b className="text-slate-500">KairoEdge Technologies Pvt Ltd</b>
+              <div className="pt-3 border-t border-slate-100 text-[10px] text-slate-400 flex items-center justify-center gap-1.5">
+                <img src="/kairoedge-logo.jpg" alt="" className="w-4 h-4 rounded-full object-cover border border-slate-200" />
+                <span>Powered by <b className="text-slate-600">KairoEdge Technologies Pvt Ltd</b></span>
               </div>
             </div>
           </div>
@@ -535,43 +579,124 @@ export default function Customer() {
                 </button>
               </div>
 
-              {(filtersOpen || vf !== 'all') && (
-                <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
-                  {[
-                    ['all', t.all, ''],
-                    ['veg', t.veg, '🟢 '],
-                    ['nonveg', t.nonveg, '🔴 '],
-                    ['best', t.best, '⭐ '],
-                    ...(data.hotel.hasBar ? [['bar', t.bar, '🍸 ']] : []),
-                  ].map(([k, lbl, ic]) => (
+              {filtersOpen && (
+                <div className="rounded-2xl border border-slate-200 bg-white shadow-card p-3.5 space-y-3">
+                  <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+                    <span className="font-heading font-semibold text-xs text-ink uppercase tracking-wider">Filter &amp; Sort Menu</span>
                     <button
-                      key={k}
                       type="button"
-                      onClick={() => { setVf(k === vf && k !== 'all' ? 'all' : k); setCat(null); }}
-                      className={`px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap border transition ${
-                        vf === k ? 'bg-brand text-white border-brand shadow-sm' : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
-                      }`}
+                      onClick={() => { setQ(''); setVf('all'); setSpicyOnly(false); setPriceSort('default'); setCat(null); }}
+                      className="text-xs font-semibold text-brand hover:underline"
                     >
-                      {ic}{lbl}
+                      Reset All
                     </button>
-                  ))}
-                  {(vf !== 'all' || cat || q) && (
-                    <button type="button" onClick={() => { setQ(''); setVf('all'); setCat(null); }} className="px-2 py-1 text-xs font-semibold text-brand whitespace-nowrap">
-                      Clear
+                  </div>
+
+                  <div className="grid sm:grid-cols-2 md:grid-cols-3 gap-3">
+                    <div>
+                      <div className="text-[11px] font-semibold text-slate-400 uppercase tracking-wide mb-1.5">Dietary</div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {[['all', t.all, ''], ['veg', t.veg, '🟢 '], ['nonveg', t.nonveg, '🔴 ']].map(([k, lbl, ic]) => (
+                          <button
+                            key={k}
+                            type="button"
+                            onClick={() => { setVf(k === vf && k !== 'all' ? 'all' : k); setCat(null); }}
+                            className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition ${vf === k ? 'bg-brand text-white border-brand shadow-sm' : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'}`}
+                          >
+                            {ic}{lbl}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div>
+                      <div className="text-[11px] font-semibold text-slate-400 uppercase tracking-wide mb-1.5">Highlights</div>
+                      <div className="flex flex-wrap gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => { setVf(vf === 'best' ? 'all' : 'best'); setCat(null); }}
+                          className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition ${vf === 'best' ? 'bg-brand text-white border-brand shadow-sm' : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'}`}
+                        >
+                          ⭐ {t.best}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setSpicyOnly(s => !s)}
+                          className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition ${spicyOnly ? 'bg-red-600 text-white border-red-600 shadow-sm' : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'}`}
+                        >
+                          🌶️ Spicy
+                        </button>
+                        {data.hotel.hasBar && (
+                          <button
+                            type="button"
+                            onClick={() => { setVf(vf === 'bar' ? 'all' : 'bar'); setCat(null); }}
+                            className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition ${vf === 'bar' ? 'bg-brand text-white border-brand shadow-sm' : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'}`}
+                          >
+                            🍸 {t.bar}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    <div>
+                      <div className="text-[11px] font-semibold text-slate-400 uppercase tracking-wide mb-1.5">Sort By Price</div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {[['default', 'Default'], ['asc', 'Low → High'], ['desc', 'High → Low']].map(([k, lbl]) => (
+                          <button
+                            key={k}
+                            type="button"
+                            onClick={() => setPriceSort(k)}
+                            className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition ${priceSort === k ? 'bg-slate-800 text-white border-slate-800' : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'}`}
+                          >
+                            {lbl}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="pt-2 border-t border-slate-100 flex items-center justify-between">
+                    <span className="text-xs text-slate-500">{matchingCount} dish(es) available</span>
+                    <button type="button" onClick={() => setFiltersOpen(false)} className="btn btn-primary !min-h-[34px] !py-1 !px-4 text-xs">
+                      Apply
                     </button>
-                  )}
+                  </div>
                 </div>
               )}
 
-              {/* Horizontal Icon Category Tiles */}
-              <div className="flex gap-2.5 overflow-x-auto pb-1.5">
+              {/* Active Filter Chips Summary when Filter Drawer Closed */}
+              {!filtersOpen && activeFilterCount > 0 && (
+                <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+                  {vf !== 'all' && (
+                    <button type="button" onClick={() => setVf('all')} className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-orange-50 border border-orange-200 text-brand text-xs font-semibold whitespace-nowrap">
+                      {vf === 'veg' ? '🟢 Pure Veg' : vf === 'nonveg' ? '🔴 Non-Veg' : vf === 'best' ? '⭐ Bestsellers' : '🍸 Bar & Drinks'} ×
+                    </button>
+                  )}
+                  {spicyOnly && (
+                    <button type="button" onClick={() => setSpicyOnly(false)} className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-red-50 border border-red-200 text-red-700 text-xs font-semibold whitespace-nowrap">
+                      🌶️ Spicy ×
+                    </button>
+                  )}
+                  {priceSort !== 'default' && (
+                    <button type="button" onClick={() => setPriceSort('default')} className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-100 border border-slate-200 text-slate-700 text-xs font-semibold whitespace-nowrap">
+                      {priceSort === 'asc' ? 'Price: Low → High' : 'Price: High → Low'} ×
+                    </button>
+                  )}
+                  <button type="button" onClick={() => { setQ(''); setVf('all'); setSpicyOnly(false); setPriceSort('default'); setCat(null); }} className="px-2 py-1 text-xs font-semibold text-slate-500 hover:text-brand whitespace-nowrap">
+                    Clear all
+                  </button>
+                </div>
+              )}
+
+              {/* Horizontal Icon Category Tiles (No scrollbar & zero badge clipping) */}
+              <div className="flex gap-2.5 overflow-x-auto no-scrollbar pt-2 pb-1 px-0.5">
                 <button
                   type="button"
                   onClick={() => setCat(null)}
-                  className="flex flex-col items-center gap-1.5 shrink-0 w-[74px]"
+                  className="flex flex-col items-center gap-1.5 shrink-0 w-[72px] pt-1"
                 >
-                  <div className={`relative w-14 h-14 rounded-2xl border grid place-items-center text-2xl transition ${!cat ? 'border-brand bg-orange-50/40 shadow-sm' : 'border-slate-200 bg-white'}`}>
-                    {!cat && <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-brand text-white text-[9px] font-bold grid place-items-center">✓</span>}
+                  <div className={`relative w-14 h-14 rounded-2xl border grid place-items-center text-2xl transition ${!cat ? 'border-brand bg-orange-50/50 shadow-sm' : 'border-slate-200 bg-white'}`}>
+                    {!cat && <span className="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-brand text-white text-[9px] font-bold grid place-items-center ring-2 ring-white shadow-sm">✓</span>}
                     <span>🍽️</span>
                   </div>
                   <span className={`text-[11px] leading-tight text-center line-clamp-2 ${!cat ? 'text-brand font-semibold' : 'text-slate-600 font-medium'}`}>
@@ -585,10 +710,10 @@ export default function Customer() {
                       key={c.id}
                       type="button"
                       onClick={() => setCat(active ? null : c.id)}
-                      className="flex flex-col items-center gap-1.5 shrink-0 w-[74px]"
+                      className="flex flex-col items-center gap-1.5 shrink-0 w-[72px] pt-1"
                     >
-                      <div className={`relative w-14 h-14 rounded-2xl border grid place-items-center text-2xl transition ${active ? 'border-brand bg-orange-50/40 shadow-sm' : 'border-slate-200 bg-white'}`}>
-                        {active && <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-brand text-white text-[9px] font-bold grid place-items-center">✓</span>}
+                      <div className={`relative w-14 h-14 rounded-2xl border grid place-items-center text-2xl transition ${active ? 'border-brand bg-orange-50/50 shadow-sm' : 'border-slate-200 bg-white'}`}>
+                        {active && <span className="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-brand text-white text-[9px] font-bold grid place-items-center ring-2 ring-white shadow-sm">✓</span>}
                         <span>{catGlyph(c)}</span>
                       </div>
                       <span className={`text-[11px] leading-tight text-center line-clamp-2 ${active ? 'text-brand font-semibold' : 'text-slate-600 font-medium'}`}>
@@ -603,11 +728,11 @@ export default function Customer() {
                 <div className="text-center py-12 space-y-2.5">
                   <div className="text-4xl">🍽️</div>
                   <p className="text-sm text-slate-500">No dishes match your search or filter.</p>
-                  <button className="btn btn-primary !py-2" onClick={() => { setQ(''); setVf('all'); setCat(null); }}>Reset Filters</button>
+                  <button className="btn btn-primary !py-2" onClick={() => { setQ(''); setVf('all'); setSpicyOnly(false); setPriceSort('default'); setCat(null); }}>Reset Filters</button>
                 </div>
               )}
 
-              {/* Collapsible Category Accordions & Clean Dish Rows */}
+              {/* Collapsible Category Accordions & Responsive Dish Grid (1-col Mobile, 2-col Tablet+) */}
               <div className="divide-y divide-slate-200/70">
                 {items.map(c => {
                   const isClosed = !!collapsed[c.id];
@@ -630,14 +755,15 @@ export default function Customer() {
                       </button>
 
                       {!isClosed && (
-                        <div className="divide-y divide-slate-100 mt-1">
+                        <div className="divide-y divide-slate-100 md:divide-y-0 md:grid md:grid-cols-2 md:gap-3.5 mt-1.5">
                           {c.items.map(i => {
                             const qty = itemQtyInCart(i.id);
                             const hasOpts = i.options?.length > 0;
                             const variants = i.options?.filter(o => o.type === 'VARIANT') || [];
                             const minPrice = variants.length ? Math.min(...variants.map(v => i.price + v.price_delta)) : i.price;
+                            const fallbackImg = c.station === 'BAR' ? '/dishes/default-bar.svg' : '/dishes/default-food.svg';
                             return (
-                              <div key={i.id} className={`py-4 flex items-center justify-between gap-3 ${!i.is_available ? 'opacity-50' : ''}`}>
+                              <div key={i.id} className={`py-4 md:p-3.5 md:rounded-2xl md:border md:border-slate-200/80 md:bg-slate-50/40 flex items-center justify-between gap-3 ${!i.is_available ? 'opacity-50' : ''}`}>
                                 <div className="flex-1 min-w-0 space-y-1">
                                   <div className="flex items-center gap-1.5 flex-wrap">
                                     <VegDot veg={i.is_veg} />
@@ -654,7 +780,13 @@ export default function Customer() {
 
                                 <div className="relative shrink-0 pb-2.5">
                                   {i.image_url ? (
-                                    <img loading="lazy" src={i.image_url} alt="" className="w-24 h-24 rounded-2xl object-cover bg-[#FFF7ED] border border-orange-100/70" />
+                                    <img
+                                      loading="lazy"
+                                      src={i.image_url}
+                                      alt=""
+                                      onError={e => { if (e.currentTarget.dataset.fb) return; e.currentTarget.dataset.fb = '1'; e.currentTarget.src = fallbackImg; }}
+                                      className="w-24 h-24 rounded-2xl object-cover bg-[#FFF7ED] border border-orange-100/70"
+                                    />
                                   ) : (
                                     <div className="w-24 h-24 rounded-2xl bg-[#FFF7ED] border border-orange-100 grid place-items-center text-3xl">
                                       {c.station === 'BAR' ? '🍹' : '🍲'}
@@ -708,7 +840,8 @@ export default function Customer() {
                   <button className="btn btn-primary px-6" onClick={() => setTab('menu')}>{t.startOrdering}</button>
                 </div>
               ) : (
-                sess.orders.slice().reverse().map(o => (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                {sess.orders.slice().reverse().map(o => (
                   <div key={o.id} className="card space-y-3">
                     <div className="flex items-center justify-between text-xs text-slate-500 border-b border-slate-100 pb-2">
                       <span className="font-semibold text-ink">Order #{o.id} · {o.source === 'STAFF' ? 'By Staff' : 'Self Order'}</span>
@@ -749,7 +882,8 @@ export default function Customer() {
                       );
                     })}
                   </div>
-                ))
+                ))}
+                </div>
               )}
             </div>
           )}
@@ -813,7 +947,8 @@ export default function Customer() {
                   <button className="btn btn-primary px-7 mt-1" onClick={() => setTab('menu')}>{t.startOrdering}</button>
                 </div>
               ) : (
-                <>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
+                  <div className="space-y-3">
                   <div className="card !p-0 overflow-hidden border border-slate-200">
                     {/* Receipt Header */}
                     <div className="bg-gradient-to-r from-slate-900 to-slate-800 text-white px-4 py-3 flex items-start justify-between gap-2">
@@ -873,10 +1008,20 @@ export default function Customer() {
                         </div>
                         {!sess.billGenerated && <p className="text-[11px] text-slate-400 pt-0.5">* {data.hotel.taxPercent}% GST included in estimate</p>}
                       </div>
+                      {sess.billId && (
+                        <button
+                          type="button"
+                          onClick={() => openFile(`/api/guest/bills/${sess.billId}/pdf`, { token: gt })}
+                          className="btn btn-ghost w-full mt-3 !min-h-[38px] text-xs"
+                        >
+                          🖨 {t.downloadBill}
+                        </button>
+                      )}
                     </div>
 
-                    <div className="bg-slate-50 border-t border-slate-100 px-4 py-2 text-center text-[10px] text-slate-400">
-                      Powered by KairoEdge Technologies Pvt Ltd
+                    <div className="bg-slate-50 border-t border-slate-100 px-4 py-2 text-center text-[10px] text-slate-400 flex items-center justify-center gap-1.5">
+                      <img src="/kairoedge-logo.jpg" alt="" className="w-3.5 h-3.5 rounded-full object-cover" />
+                      <span>Powered by KairoEdge Technologies Pvt Ltd</span>
                     </div>
                   </div>
 
@@ -906,16 +1051,29 @@ export default function Customer() {
                       ))}
                     </div>
                   </div>
+                  </div>
 
+                  <div className="space-y-3">
                   {sess.locked && <p className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-3">{t.locked}</p>}
                   {cashRequested && (
                     <div className="rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 p-3 text-sm font-medium">
                       ✓ {t.cashDone}
                     </div>
                   )}
-                  {upiNotified && (
-                    <div className="rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 p-3 text-sm font-medium">
-                      ✓ UPI payment notification sent to cashier! Staff will verify &amp; settle your bill.
+                  {(upiNotified || (sess.pendingUpiVerifications?.length > 0)) && (
+                    <div className="rounded-xl bg-blue-50 border border-blue-200 text-blue-900 p-3 text-xs space-y-1">
+                      <div className="font-semibold text-sm flex items-center gap-1.5">
+                        <span className="w-2 h-2 rounded-full bg-blue-600 animate-ping" />
+                        ⏳ Waiting for Cashier Verification
+                      </div>
+                      {sess.pendingUpiVerifications?.map(pv => (
+                        <div key={pv.id} className="text-blue-800">
+                          Claimed <b>{money(pv.amount)}</b> via UPI{pv.reference ? ` · Ref: ${pv.reference}` : ''}. Your bill closes automatically once cashier confirms.
+                        </div>
+                      ))}
+                      {(!sess.pendingUpiVerifications?.length) && (
+                        <div>UPI payment notification sent to cashier! Staff will verify &amp; settle your bill.</div>
+                      )}
                     </div>
                   )}
 
@@ -945,7 +1103,7 @@ export default function Customer() {
                       <div className="flex gap-2 items-center pt-1 border-t border-emerald-100">
                         <input
                           className="input !min-h-[38px] text-xs flex-1 !bg-white"
-                          placeholder="Optional UTR / Last 4 digits"
+                          placeholder="Enter UTR / Last 4 digits (optional)"
                           value={upiRef}
                           onChange={e => setUpiRef(e.target.value)}
                         />
@@ -953,6 +1111,32 @@ export default function Customer() {
                           ✓ I Paid via UPI
                         </button>
                       </div>
+
+                      {data.hotel.bankAccountNumber && data.hotel.bankIfsc && (
+                        <div className="pt-1 border-t border-emerald-100">
+                          <button type="button" onClick={() => setBankTransferOpen(b => !b)} className="text-xs font-semibold text-emerald-800 hover:underline">
+                            {bankTransferOpen ? '▾ Hide Bank Transfer (IMPS / NEFT) Details' : '▸ Pay via Direct Bank Transfer (IMPS / NEFT)'}
+                          </button>
+                          {bankTransferOpen && (
+                            <div className="mt-2 rounded-xl bg-white border border-emerald-200 p-2.5 text-xs space-y-1">
+                              <div className="flex justify-between"><span className="text-slate-500">Account Name</span><b>{data.hotel.bankAccountName || data.hotel.name}</b></div>
+                              {data.hotel.bankName && <div className="flex justify-between"><span className="text-slate-500">Bank</span><b>{data.hotel.bankName}</b></div>}
+                              <div className="flex justify-between items-center">
+                                <span className="text-slate-500">Account No.</span>
+                                <button type="button" className="font-mono font-bold text-ink hover:text-brand" onClick={() => { navigator.clipboard?.writeText(data.hotel.bankAccountNumber); flash('Account number copied ✓'); }}>
+                                  {data.hotel.bankAccountNumber} 📋
+                                </button>
+                              </div>
+                              <div className="flex justify-between items-center">
+                                <span className="text-slate-500">IFSC Code</span>
+                                <button type="button" className="font-mono font-bold text-ink hover:text-brand" onClick={() => { navigator.clipboard?.writeText(data.hotel.bankIfsc); flash('IFSC copied ✓'); }}>
+                                  {data.hotel.bankIfsc} 📋
+                                </button>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      )}
                     </div>
                   )}
 
@@ -985,26 +1169,27 @@ export default function Customer() {
                       <button className={`btn btn-ghost ${sess.billGenerated ? 'col-span-2' : ''}`} disabled={busy} onClick={() => act('/api/guest/call-waiter', 'Waiter notified ✓')}>🔔 {t.callWaiter}</button>
                     </div>
                   </div>
-                </>
+                  </div>
+                </div>
               )}
             </div>
           )}
         </>
       )}
 
-      {/* FLOATING CART BAR (above fixed bottom bar) */}
+      {/* FLOATING CART BAR (cleanly above fixed bottom bar, never overlapping) */}
       {(tab === 'menu' || tab === 'home') && cartCount > 0 && (
         <button
           onClick={() => setTab('cart')}
-          className="fixed bottom-[86px] left-3 right-3 max-w-[548px] mx-auto z-30 btn btn-primary !py-3 justify-between shadow-float"
+          className="fixed bottom-[82px] left-3 right-3 max-w-[548px] md:max-w-md md:left-auto md:right-6 md:bottom-24 mx-auto z-30 btn btn-primary !py-3 justify-between shadow-float"
         >
           <span>🛒 {cartCount} {t.items}</span>
           <span>{t.viewCart} · {money(cartTotal)} →</span>
         </button>
       )}
 
-      {/* FIXED 4-TAB BOTTOM NAVIGATION (Slightly larger touch-friendly bar) */}
-      <nav className="fixed bottom-0 left-0 right-0 max-w-xl mx-auto z-30 bg-white border-t border-slate-200 grid grid-cols-4 px-2 py-2.5 pb-[calc(0.65rem+env(safe-area-inset-bottom))] shadow-[0_-2px_10px_rgba(15,23,42,0.04)]">
+      {/* FIXED 4-TAB BOTTOM NAVIGATION (Mobile + Tablet friendly) */}
+      <nav className="fixed bottom-0 left-0 right-0 max-w-xl md:max-w-3xl lg:max-w-5xl mx-auto z-30 bg-white border-t border-slate-200 grid grid-cols-4 px-2 py-2.5 pb-[calc(0.65rem+env(safe-area-inset-bottom))] shadow-[0_-2px_10px_rgba(15,23,42,0.04)]">
         {[
           ['home', t.home, (active) => (
             <svg className="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={active ? 2.2 : 1.8}>
@@ -1047,7 +1232,7 @@ export default function Customer() {
         })}
       </nav>
 
-      {toast && <div className="fixed bottom-20 left-0 right-0 z-40 flex justify-center px-4 pointer-events-none"><div className="bg-slate-900 text-white rounded-xl px-4 py-2 text-xs font-medium shadow-float">{toast}</div></div>}
+      {toast && <div className="fixed top-16 left-0 right-0 z-40 flex justify-center px-4 pointer-events-none"><div className="bg-slate-900/95 text-white rounded-full px-4 py-2 text-xs font-semibold shadow-float backdrop-blur-sm">{toast}</div></div>}
       {pick && <ItemModal item={pick} t={t} name={name} onClose={() => setPick(null)} onAdd={addToCart} />}
       {mockPay && (
         <Modal title="Online Payment (Demo Gateway)" onClose={() => setMockPay(null)}>
@@ -1175,7 +1360,10 @@ function Thanks({ t, data, thanks, gt, onNew }) {
         </div>
       )}
       <button className="text-sm text-slate-500 underline mt-1" onClick={onNew}>{t.menu}</button>
-      <div className="text-[10px] text-slate-400 pt-2">Powered by <b className="text-slate-500">KairoEdge Technologies Pvt Ltd</b></div>
+      <div className="text-[10px] text-slate-400 pt-2 flex items-center justify-center gap-1.5">
+        <img src="/kairoedge-logo.jpg" alt="" className="w-4 h-4 rounded-full object-cover border border-slate-200" />
+        <span>Powered by <b className="text-slate-600">KairoEdge Technologies Pvt Ltd</b></span>
+      </div>
     </div>
   );
 }
