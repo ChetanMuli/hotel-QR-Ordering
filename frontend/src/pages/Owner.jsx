@@ -1011,10 +1011,11 @@ export function TablesAdmin({ hotelOverride }) {
 }
 
 const ROLE_PRESETS = {
-  CASHIER: { floor_view: true, take_orders: true, billing_payments: true, manage_tables_qr: true, manage_menu: false, manage_staff: false, view_reports: true, void_reopen_transfer: false, kitchen_access: false, settings_access: false },
-  MANAGER: { floor_view: true, take_orders: true, billing_payments: true, manage_tables_qr: true, manage_menu: true, manage_staff: true, view_reports: true, void_reopen_transfer: true, kitchen_access: true, settings_access: false },
-  WAITER: { floor_view: true, take_orders: true, billing_payments: false, manage_tables_qr: false, manage_menu: false, manage_staff: false, view_reports: false, void_reopen_transfer: false, kitchen_access: true, settings_access: false },
-  KITCHEN: { floor_view: false, take_orders: false, billing_payments: false, manage_tables_qr: false, manage_menu: false, manage_staff: false, view_reports: false, void_reopen_transfer: false, kitchen_access: true, settings_access: false },
+  CASHIER: { floor_view: true, take_orders: true, billing_payments: true, manage_tables_qr: true, manage_menu: false, manage_staff: false, view_reports: true, void_reopen_transfer: false, kitchen_access: false, bar_access: false, settings_access: false },
+  MANAGER: { floor_view: true, take_orders: true, billing_payments: true, manage_tables_qr: true, manage_menu: true, manage_staff: true, view_reports: true, void_reopen_transfer: true, kitchen_access: true, bar_access: true, settings_access: false },
+  WAITER: { floor_view: true, take_orders: true, billing_payments: false, manage_tables_qr: false, manage_menu: false, manage_staff: false, view_reports: false, void_reopen_transfer: false, kitchen_access: true, bar_access: true, settings_access: false },
+  KITCHEN: { floor_view: false, take_orders: false, billing_payments: false, manage_tables_qr: false, manage_menu: false, manage_staff: false, view_reports: false, void_reopen_transfer: false, kitchen_access: true, bar_access: false, settings_access: false },
+  BAR: { floor_view: false, take_orders: false, billing_payments: false, manage_tables_qr: false, manage_menu: false, manage_staff: false, view_reports: false, void_reopen_transfer: false, kitchen_access: false, bar_access: true, settings_access: false },
 };
 
 export function StaffAdmin({ hotelOverride }) {
@@ -1058,7 +1059,8 @@ export function StaffAdmin({ hotelOverride }) {
             <option value="MANAGER">MANAGER (Captain / Floor &amp; Staff Manager)</option>
             <option value="CASHIER">CASHIER (Counter Boss / Billing, Tables, Reports)</option>
             <option value="WAITER">WAITER (Orders &amp; Waiter Calls)</option>
-            <option value="KITCHEN">KITCHEN / BAR (KOT Screen)</option>
+            <option value="KITCHEN">KITCHEN (Kitchen Food KOT Screen)</option>
+            <option value="BAR">BAR (Bar Counter Drinks &amp; Alcohol KOT)</option>
           </select>
         </Field>
         {permSchema && (
@@ -1089,6 +1091,7 @@ export function StaffAdmin({ hotelOverride }) {
               <option value="CASHIER">Cashier</option>
               <option value="WAITER">Waiter</option>
               <option value="KITCHEN">Kitchen</option>
+              <option value="BAR">Bar Counter</option>
             </select>
             <select className="input !w-28 !min-h-[36px] !py-1 text-xs" value={activeFilter} onChange={e => setActiveFilter(e.target.value)}>
               <option value="ALL">All Status</option>
@@ -1123,7 +1126,7 @@ export function StaffAdmin({ hotelOverride }) {
         <Modal title={`Permissions · ${editPerms.name} (${editPerms.role})`} onClose={() => setEditPerms(null)}>
           <Field label="Role">
             <select className="input" value={editPerms.role} onChange={e => setEditPerms({ ...editPerms, role: e.target.value, permissions: { ...(ROLE_PRESETS[e.target.value] || {}) } })}>
-              {['MANAGER', 'CASHIER', 'WAITER', 'KITCHEN'].map(r => <option key={r}>{r}</option>)}
+              {['MANAGER', 'CASHIER', 'WAITER', 'KITCHEN', 'BAR'].map(r => <option key={r}>{r}</option>)}
             </select>
           </Field>
           <div className="space-y-2 mb-4">

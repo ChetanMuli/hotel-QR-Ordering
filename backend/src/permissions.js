@@ -7,7 +7,8 @@ export const ALL_PERMISSIONS = [
   { key: 'manage_staff', label: 'Manage Staff, PINs & Permissions' },
   { key: 'view_reports', label: 'Reports & CSV/Excel/PDF Exports' },
   { key: 'void_reopen_transfer', label: 'Void Items, Reopen Bill, Transfer/Merge & Release Table' },
-  { key: 'kitchen_access', label: 'Kitchen & Bar Live Display' },
+  { key: 'kitchen_access', label: 'Kitchen Live KOT Display' },
+  { key: 'bar_access', label: 'Bar Counter Live KOT Display' },
   { key: 'settings_access', label: 'Hotel Settings, Tax & Gateway' },
 ];
 
@@ -24,6 +25,7 @@ export const ROLE_DEFAULTS = {
     view_reports: true,
     void_reopen_transfer: false,
     kitchen_access: true,
+    bar_access: true,
     settings_access: false,
   },
   MANAGER: {
@@ -36,6 +38,7 @@ export const ROLE_DEFAULTS = {
     view_reports: true,
     void_reopen_transfer: true,
     kitchen_access: true,
+    bar_access: true,
     settings_access: false,
   },
   WAITER: {
@@ -48,6 +51,7 @@ export const ROLE_DEFAULTS = {
     view_reports: false,
     void_reopen_transfer: false,
     kitchen_access: true,
+    bar_access: true,
     settings_access: false,
   },
   KITCHEN: {
@@ -60,6 +64,20 @@ export const ROLE_DEFAULTS = {
     view_reports: false,
     void_reopen_transfer: false,
     kitchen_access: true,
+    bar_access: false,
+    settings_access: false,
+  },
+  BAR: {
+    floor_view: false,
+    take_orders: false,
+    billing_payments: false,
+    manage_tables_qr: false,
+    manage_menu: false,
+    manage_staff: false,
+    view_reports: false,
+    void_reopen_transfer: false,
+    kitchen_access: false,
+    bar_access: true,
     settings_access: false,
   },
 };

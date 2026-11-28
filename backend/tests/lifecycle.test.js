@@ -291,3 +291,27 @@ test('super admin scalable pagination + bar alcohol 30/60/90/180 ml options', as
   const sess = (await call('GET', '/api/guest/session', { token: s.guestToken })).body.session;
   assert.equal(sess.subtotal, 1020);
 });
+
+test('separate bar login & kitchen vs bar station isolation', async () => {
+  const barToken = await login('bar@demo.local');
+  assert.ok(barToken);
+
+  const tables = (await call('GET', '/api/owner/tables', { token: T.owner })).body;
+  const free = tables.find(x => x.state === 'AVAILABLE') || T.t1;
+  const s = await scan('demo-hotel', free.qr_token);
+  const foodItem = T.menu[0].items[0];
+  const barItem = T.menu.find(c => c.station === 'BAR').items[0];
+  await call('POST', '/api/guest/orders', { token: s.guestToken, body: { items: [{ menuItemId: foodItem.id, qty: 1 }, { menuItemId: barItem.id, qty: 1 }] } });
+
+  const barOrders = (await call('GET', '/api/staff/kitchen/orders', { token: barToken })).body;
+  assert.ok(barOrders.length >= 1);
+  assert.ok(barOrders.every(o => o.items.every(i => i.station === 'BAR')));
+
+  const kitchenOrders = (await call('GET', '/api/staff/kitchen/orders', { token: T.kitchen })).body;
+  assert.ok(kitchenOrders.every(o => o.items.every(i => i.station === 'KITCHEN')));
+
+  const mixedKitchenItem = kitchenOrders.flatMap(o => o.items).find(i => i.station === 'KITCHEN');
+  const mixedBarItem = barOrders.flatMap(o => o.items).find(i => i.station === 'BAR');
+  assert.equal((await call('PATCH', `/api/staff/order-items/${mixedKitchenItem.id}/status`, { token: barToken, body: { status: 'PREPARING' } })).status, 403);
+  assert.equal((await call('PATCH', `/api/staff/order-items/${mixedBarItem.id}/status`, { token: barToken, body: { status: 'PREPARING' } })).status, 200);
+});

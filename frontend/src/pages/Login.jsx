@@ -45,7 +45,8 @@ export default function Login({ home }) {
     { role: 'Hotel Owner', desc: 'Menu, Tables & QR, Areas, Staff, Reports', email: ownerEmail, password: 'Demo@12345', badge: 'OWNER' },
     { role: 'Manager', desc: 'Floor Map by Area, Pending Bills, Void/Merge', email: `manager@${suffix}`, password: 'Demo@12345', badge: 'MANAGER' },
     { role: 'Cashier', desc: 'Billing Counter, Cash/UPI, Split Pay, Print', email: `cashier@${suffix}`, password: 'Demo@12345', badge: 'CASHIER' },
-    { role: 'Kitchen / Bar', desc: 'Live KOT Screen, Bar Station, Out of Stock', email: `kitchen@${suffix}`, password: 'Demo@12345', badge: 'KITCHEN' },
+    { role: 'Kitchen Chef', desc: 'Kitchen Food KOT Display & Out of Stock', email: `kitchen@${suffix}`, password: 'Demo@12345', badge: 'KITCHEN' },
+    ...(activeHotel?.has_bar !== 0 ? [{ role: 'Bar Counter', desc: 'Separate Bar Drinks & Peg KOT Display', email: `bar@${suffix}`, password: 'Demo@12345', badge: 'BAR' }] : []),
     { role: 'Waiter', desc: 'Table Orders, Waiter & Cash Calls', email: `waiter@${suffix}`, password: 'Demo@12345', badge: 'WAITER' },
     { role: 'Super Admin', desc: 'Create Hotels, Bar Toggle, Plans, Renewals', email: 'super@hotelqr.local', password: 'Super@12345', badge: 'SUPER' },
   ] : [];

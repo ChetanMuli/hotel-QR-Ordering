@@ -14,11 +14,14 @@ async function seedHotelData({ name, slug, gstin, address, brandColor = '#EA580C
   const hid = h.insertId;
   await q('INSERT INTO subscriptions (hotel_id,plan_id,start_date,end_date) VALUES (?,?,CURDATE(),DATE_ADD(CURDATE(), INTERVAL 1 YEAR))', [hid, plan.id]);
   const pw = await bcrypt.hash('Demo@12345', 10), pinH = await bcrypt.hash(pin, 10);
+  const barPin = String(pin).replace(/./g, c => String((+c + 4) % 10));
+  const barPinH = await bcrypt.hash(barPin, 10);
   const prefix = slug === 'demo-hotel' ? 'demo.local' : `${slug}.local`;
   await q('INSERT INTO users (hotel_id,name,email,password_hash,pin_hash,role) VALUES (?,?,?,?,?,?)', [hid, ownerName, ownerEmail, pw, null, 'OWNER']);
-  for (const [uname, role] of [['Manager', 'MANAGER'], ['Cashier', 'CASHIER'], ['Kitchen', 'KITCHEN'], ['Waiter', 'WAITER']]) {
+  const staffRoles = [['Manager', 'MANAGER'], ['Cashier', 'CASHIER'], ['Kitchen', 'KITCHEN'], ...(hasBar ? [['Bar Tender', 'BAR']] : []), ['Waiter', 'WAITER']];
+  for (const [uname, role] of staffRoles) {
     await q('INSERT INTO users (hotel_id,name,email,password_hash,pin_hash,role) VALUES (?,?,?,?,?,?)',
-      [hid, `${uname} (${name.split(' ')[0]})`, `${role.toLowerCase()}@${prefix}`, pw, pinH, role]);
+      [hid, `${uname} (${name.split(' ')[0]})`, `${role.toLowerCase()}@${prefix}`, pw, role === 'BAR' ? barPinH : pinH, role]);
   }
   for (const t of tables) {
     const [num, area, floor = 'Ground Floor'] = t;

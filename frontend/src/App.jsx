@@ -4,7 +4,7 @@ import { useAuth, useToast } from './store.js';
 import { api } from './api.js';
 import { useSocket, beep } from './socket.js';
 import { Modal, Toasts } from './ui.jsx';
-import { IconFloor, IconCard, IconKitchen, IconQr, IconUtensils, IconUsers, IconChart, IconBank, IconSettings, IconBuilding, IconLayers, IconLogout, IconMenu, IconBell, IconClock, IconReceipt } from './Icons.jsx';
+import { IconFloor, IconCard, IconKitchen, IconWine, IconQr, IconUtensils, IconUsers, IconChart, IconBank, IconSettings, IconBuilding, IconLayers, IconLogout, IconMenu, IconBell, IconClock, IconReceipt } from './Icons.jsx';
 import Login from './pages/Login.jsx';
 import Customer from './pages/Customer.jsx';
 import Kitchen from './pages/Kitchen.jsx';
@@ -12,16 +12,17 @@ import { Manager, Cashier } from './pages/Floor.jsx';
 import Owner, { SectionPage, MenuAdmin, TablesAdmin, StaffAdmin, BankAdmin, SettingsAdmin, Reports } from './pages/Owner.jsx';
 import Super from './pages/Super.jsx';
 
-const HOME = { OWNER: '/manager', MANAGER: '/manager', WAITER: '/manager', CASHIER: '/manager', KITCHEN: '/kitchen', SUPER_ADMIN: '/super' };
+const HOME = { OWNER: '/manager', MANAGER: '/manager', WAITER: '/manager', CASHIER: '/manager', KITCHEN: '/kitchen', BAR: '/bar', SUPER_ADMIN: '/super' };
 
-function navLinksFor(user) {
+function navLinksFor(user, hotel) {
   if (!user || user.role === 'SUPER_ADMIN') return [];
   const p = user.permissions || {};
   const isOwner = user.role === 'OWNER';
   const links = [];
   if (isOwner || p.floor_view || p.take_orders) links.push(['/manager', user.role === 'WAITER' ? 'Tables & Orders' : 'Floor & Control', IconFloor]);
   if (isOwner || p.billing_payments) links.push(['/cashier', 'Billing Counter', IconCard]);
-  if (isOwner || p.kitchen_access) links.push(['/kitchen', 'Kitchen & Bar', IconKitchen]);
+  if (isOwner || p.kitchen_access) links.push(['/kitchen', 'Kitchen KOT', IconKitchen]);
+  if ((hotel?.has_bar !== 0) && (isOwner || p.bar_access)) links.push(['/bar', 'Bar Counter', IconWine]);
   if (isOwner || p.manage_tables_qr) links.push(['/tables', 'Tables & QR', IconQr]);
   if (isOwner || p.manage_menu) links.push(['/menu', 'Menu & Import', IconUtensils]);
   if (isOwner || p.manage_staff) links.push(['/staff', 'Staff & Roles', IconUsers]);
@@ -94,13 +95,13 @@ function StaffLayout() {
   }, loadCalls);
 
   if (!user || !accessToken) return <Navigate to="/login" replace />;
-  const links = navLinksFor(user);
+  const links = navLinksFor(user, hotel);
   const isSuper = user.role === 'SUPER_ADMIN';
   const brandHex = (!hotel?.brand_color || hotel.brand_color.toUpperCase() === '#EA580C') ? '#F97316' : hotel.brand_color;
   const mobileQuickLinks = isSuper
     ? [['/super', 'Overview', IconChart], ['/super/hotels', 'Hotels', IconBuilding], ['/super/plans', 'Plans', IconLayers]]
     : links.slice(0, 3).map(([to, label, Icon]) => {
-        const short = label.startsWith('Floor') ? 'Floor' : label.startsWith('Billing') ? 'Billing' : label.startsWith('Kitchen') ? 'Kitchen' : label.startsWith('Tables') ? 'Tables' : label.split(' ')[0];
+        const short = label.startsWith('Floor') ? 'Floor' : label.startsWith('Billing') ? 'Billing' : label.startsWith('Kitchen') ? 'Kitchen' : label.startsWith('Bar') ? 'Bar' : label.startsWith('Tables') ? 'Tables' : label.split(' ')[0];
         return [to, short, Icon];
       });
 
@@ -320,7 +321,8 @@ export default function App() {
         <Route element={<StaffLayout />}>
           <Route path="/manager" element={<Guard roles={['OWNER']} perm={['floor_view', 'take_orders']}><Manager /></Guard>} />
           <Route path="/cashier" element={<Guard roles={['OWNER']} perm={['billing_payments']}><Cashier /></Guard>} />
-          <Route path="/kitchen" element={<Guard roles={['OWNER']} perm={['kitchen_access']}><Kitchen /></Guard>} />
+          <Route path="/kitchen" element={<Guard roles={['OWNER']} perm={['kitchen_access']}><Kitchen key="KITCHEN" fixedStation="KITCHEN" /></Guard>} />
+          <Route path="/bar" element={<Guard roles={['OWNER']} perm={['bar_access']}><Kitchen key="BAR" fixedStation="BAR" /></Guard>} />
           <Route path="/tables" element={<Guard roles={['OWNER']} perm={['manage_tables_qr']}><SectionPage><TablesAdmin /></SectionPage></Guard>} />
           <Route path="/menu" element={<Guard roles={['OWNER']} perm={['manage_menu']}><SectionPage><MenuAdmin /></SectionPage></Guard>} />
           <Route path="/staff" element={<Guard roles={['OWNER']} perm={['manage_staff']}><SectionPage><StaffAdmin /></SectionPage></Guard>} />

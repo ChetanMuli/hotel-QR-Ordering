@@ -436,75 +436,71 @@ export default function Customer() {
 
   return (
     <div className={`min-h-screen bg-[#F4F6FA] max-w-xl md:max-w-3xl lg:max-w-5xl mx-auto flex flex-col relative ${cartCount > 0 && (tab === 'menu' || tab === 'home') ? 'pb-44 md:pb-32' : 'pb-24'}`}>
-      {/* HOME WELCOME TAB (Executive Dark Slate Header Backdrop + Warm Tinted Canvas) */}
+      {/* HOME WELCOME TAB (Hospitality Hero + Quick Category Launch + Table Services) */}
       {tab === 'home' ? (
-        <div className="min-h-screen flex flex-col justify-between bg-[#EAEFF6] pb-28">
-          <div>
-            {/* Rich Dark Slate Top Hospitality Hero Banner */}
-            <div className="bg-gradient-to-br from-slate-900 via-[#162033] to-slate-900 text-white px-4 md:px-6 pt-5 pb-24 relative overflow-hidden">
-              <svg className="pointer-events-none absolute -right-10 -top-10 w-64 h-64 text-white/[0.04]" viewBox="0 0 200 200" fill="none">
-                <circle cx="100" cy="100" r="80" stroke="currentColor" strokeWidth="2" />
-                <circle cx="100" cy="100" r="55" stroke="currentColor" strokeWidth="1.5" />
-                <circle cx="100" cy="100" r="30" stroke="currentColor" strokeWidth="1.5" />
-              </svg>
-
-              <div className="flex items-center justify-between relative z-10 max-w-md md:max-w-2xl mx-auto">
-                <span className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/10 border border-white/15 backdrop-blur-md text-xs font-semibold text-white">
-                  <span className="w-2 h-2 rounded-full bg-emerald-400" />
-                  <span>{t.table} {data.table.number}{data.table.floor ? ` · ${data.table.floor}` : ''}</span>
-                </span>
-                {data.hotel.multiLanguage && (
-                  <select className="text-xs border border-white/20 rounded-xl px-2.5 py-1.5 bg-white/10 text-white backdrop-blur-md font-medium [&>option]:text-ink" value={lang} onChange={e => { setLang(e.target.value); localStorage.setItem('lang', e.target.value); }}>
-                    <option value="en">EN</option>
-                    <option value="mr">मराठी</option>
-                    <option value="hi">हिन्दी</option>
-                  </select>
-                )}
+        <div className="min-h-screen flex flex-col justify-between bg-[#EFF3F8] pb-28">
+          <div className="px-3.5 md:px-6 pt-3.5 md:pt-5 space-y-4">
+            {/* Top Status & Language Bar */}
+            <div className="flex items-center justify-between gap-2">
+              <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white border border-slate-200/80 shadow-sm text-xs font-semibold text-ink">
+                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                <span>{t.table} {data.table.number}</span>
+                {data.table.floor && <span className="text-slate-400 font-medium">· {data.table.floor}</span>}
               </div>
-
-              <div className="relative z-10 max-w-md md:max-w-2xl mx-auto text-center pt-6">
-                <div className="text-[11px] uppercase tracking-[0.22em] text-orange-300 font-semibold">Digital Dine-In Experience</div>
-                <p className="text-xs text-slate-300 mt-1">Freshly prepared · Live order tracking · Contactless payment</p>
-              </div>
+              {data.hotel.multiLanguage && (
+                <select
+                  className="text-xs border border-slate-200 rounded-full px-3 py-1.5 bg-white text-ink font-semibold shadow-sm"
+                  value={lang}
+                  onChange={e => { setLang(e.target.value); localStorage.setItem('lang', e.target.value); }}
+                >
+                  <option value="en">EN</option>
+                  <option value="mr">मराठी</option>
+                  <option value="hi">हिन्दी</option>
+                </select>
+              )}
             </div>
 
-            {/* Overlapping Elevated Restaurant Card */}
-            <div className="px-4 md:px-6 -mt-14 relative z-10 max-w-md md:max-w-2xl mx-auto space-y-4">
-              <div className="rounded-3xl bg-white border border-slate-200/80 shadow-[0_14px_38px_rgba(15,23,42,0.10)] p-6 md:p-8 text-center space-y-4">
-                {data.hotel.logoUrl ? (
-                  <img src={data.hotel.logoUrl} alt="" className="w-20 h-20 rounded-2xl object-cover mx-auto shadow-md border-2 border-white ring-1 ring-slate-200 -mt-12 bg-white" />
-                ) : (
-                  <div className="w-20 h-20 rounded-2xl mx-auto bg-gradient-to-br from-brand to-orange-600 text-white grid place-items-center shadow-lg border-4 border-white -mt-12">
-                    <IconUtensils className="w-9 h-9 text-white" />
+            {/* Restaurant Welcome Card */}
+            <div className="rounded-3xl bg-white border border-slate-200/80 shadow-[0_10px_30px_rgba(15,23,42,0.06)] overflow-hidden">
+              <div className="h-2 bg-gradient-to-r from-brand via-orange-400 to-amber-400" />
+              <div className="p-5 md:p-6 space-y-4">
+                <div className="flex items-center gap-3.5">
+                  {data.hotel.logoUrl ? (
+                    <img src={data.hotel.logoUrl} alt="" className="w-16 h-16 rounded-2xl object-cover border border-slate-200 shadow-sm bg-white shrink-0" />
+                  ) : (
+                    <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-brand to-orange-600 text-white grid place-items-center shadow-md shrink-0">
+                      <IconUtensils className="w-8 h-8 text-white" />
+                    </div>
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <div className="text-[11px] font-bold uppercase tracking-wider text-brand">Welcome to Your Table</div>
+                    <h1 className="font-heading text-xl md:text-2xl font-bold text-ink leading-tight truncate">{data.hotel.name}</h1>
+                    <p className="text-xs text-slate-500 truncate mt-0.5">
+                      {[data.hotel.address, data.table.area].filter(Boolean).join(' · ')}
+                    </p>
+                  </div>
+                </div>
+
+                {!data.orderingEnabled && data.orderingMessage && (
+                  <div className="rounded-xl bg-amber-50 border border-amber-200 text-amber-800 px-3 py-2 text-xs font-medium">
+                    {data.orderingMessage}
                   </div>
                 )}
 
-                <div className="space-y-1">
-                  <h1 className="font-heading text-2xl font-bold text-ink leading-tight">{data.hotel.name}</h1>
-                  {data.hotel.address && <p className="text-xs text-slate-500">{data.hotel.address}</p>}
-                </div>
-
-                <div className="inline-flex flex-wrap items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-slate-100/90 border border-slate-200/70 text-xs font-semibold text-slate-700">
-                  <span>{t.table} {data.table.number}</span>
-                  {data.table.floor && <span>· {data.table.floor}</span>}
-                  {data.table.area && <span>· {data.table.area}</span>}
-                </div>
-
-                <div className="pt-1 space-y-2.5">
+                <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 pt-0.5">
                   <button
                     type="button"
-                    onClick={() => setTab('menu')}
-                    className="btn btn-primary w-full !py-3.5 !rounded-xl shadow-md shadow-orange-500/20 text-sm"
+                    onClick={() => { setCat(null); setVf('all'); setTab('menu'); }}
+                    className="sm:col-span-7 btn btn-primary !py-3.5 !rounded-2xl shadow-md shadow-orange-500/20 text-sm"
                   >
                     <IconUtensils className="w-4 h-4" />
-                    <span>Explore Menu ({totalMenuCount} Dishes) →</span>
+                    <span>Explore Full Menu ({totalMenuCount}) →</span>
                   </button>
-
-                  <div className="grid grid-cols-2 gap-2.5">
+                  <div className="sm:col-span-5 grid grid-cols-2 gap-2">
                     <button
                       type="button"
-                      onClick={() => act('/api/guest/call-waiter', 'Waiter notified')}
-                      className="btn btn-ghost !rounded-xl text-xs"
+                      onClick={() => act('/api/guest/call-waiter', 'Waiter notified ✓')}
+                      className="btn btn-ghost !rounded-2xl text-xs !px-2"
                     >
                       <IconBell className="w-4 h-4 text-slate-600" />
                       <span>{t.callWaiter}</span>
@@ -513,16 +509,16 @@ export default function Customer() {
                       <button
                         type="button"
                         onClick={() => setTab('bill')}
-                        className="btn !rounded-xl text-xs bg-emerald-50 border border-emerald-200 text-emerald-800 hover:bg-emerald-100"
+                        className="btn !rounded-2xl text-xs !px-2 bg-emerald-50 border border-emerald-200 text-emerald-800 hover:bg-emerald-100"
                       >
                         <IconReceipt className="w-4 h-4" />
-                        <span>{t.viewBill} ({money(sess.amountDue)})</span>
+                        <span>{money(sess.amountDue)}</span>
                       </button>
                     ) : (
                       <button
                         type="button"
                         onClick={() => setTab('orders')}
-                        className="btn btn-ghost !rounded-xl text-xs"
+                        className="btn btn-ghost !rounded-2xl text-xs !px-2"
                       >
                         <IconReceipt className="w-4 h-4 text-slate-600" />
                         <span>{t.orders}{orderCount ? ` (${orderCount})` : ''}</span>
@@ -531,24 +527,98 @@ export default function Customer() {
                   </div>
                 </div>
               </div>
+            </div>
 
-              {/* 3-Column Service Info Cards */}
-              <div className="grid grid-cols-3 gap-2.5">
-                {[
-                  ['1. Browse Menu', `${data.menu.length} Categories`],
-                  ['2. Live Kitchen', 'Real-time status'],
-                  ['3. Quick Pay', data.hotel.upiId ? 'UPI & Cash' : 'Counter Pay'],
-                ].map(([h1, sub]) => (
-                  <div key={h1} className="rounded-2xl bg-white border border-slate-200/80 p-3 text-center shadow-sm">
-                    <div className="text-[11px] font-bold text-ink">{h1}</div>
-                    <div className="text-[10px] text-slate-500 mt-0.5">{sub}</div>
+            {/* Active Session Quick Banner (only when orders exist) */}
+            {sess && (orderCount > 0 || sess.amountDue > 0) && (
+              <div className="rounded-2xl bg-slate-900 text-white p-3.5 flex items-center justify-between gap-3 shadow-sm">
+                <div className="min-w-0">
+                  <div className="text-xs font-semibold text-orange-300">Active Table Session</div>
+                  <div className="text-sm font-bold truncate">
+                    {orderCount} {t.items} ordered · Running Bill {money(sess.amountDue)}
                   </div>
-                ))}
+                </div>
+                <div className="flex gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setTab('orders')}
+                    className="px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-xs font-semibold"
+                  >
+                    Track
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setTab('bill')}
+                    className="px-3 py-1.5 rounded-xl bg-brand text-white text-xs font-semibold"
+                  >
+                    Pay Bill
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Quick Taste Shortcuts */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              {[
+                { key: 'veg', label: t.veg, sub: 'Pure Veg Picks', dot: <VegDot veg={true} /> },
+                { key: 'nonveg', label: t.nonveg, sub: 'Meat & Seafood', dot: <VegDot veg={false} /> },
+                { key: 'best', label: t.best, sub: 'Top Rated', dot: <IconSparkles className="w-4 h-4 text-amber-500" /> },
+                ...(data.hotel.hasBar ? [{ key: 'bar', label: t.bar, sub: '30/60/90/180 ml', dot: <IconWine className="w-4 h-4 text-purple-600" /> }] : []),
+              ].map(sc => (
+                <button
+                  key={sc.key}
+                  type="button"
+                  onClick={() => { setCat(null); setVf(sc.key); setTab('menu'); }}
+                  className="rounded-2xl bg-white hover:bg-orange-50/50 border border-slate-200/80 hover:border-brand/40 p-3 text-left transition flex items-center gap-2.5 shadow-sm"
+                >
+                  <span className="w-8 h-8 rounded-xl bg-slate-50 border border-slate-200/70 grid place-items-center shrink-0">
+                    {sc.dot}
+                  </span>
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-ink truncate">{sc.label}</div>
+                    <div className="text-[10px] text-slate-400 truncate">{sc.sub}</div>
+                  </div>
+                </button>
+              ))}
+            </div>
+
+            {/* Browse by Category Grid */}
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between px-0.5">
+                <h2 className="font-heading font-bold text-sm text-ink">Browse Categories</h2>
+                <button
+                  type="button"
+                  onClick={() => { setCat(null); setVf('all'); setTab('menu'); }}
+                  className="text-xs font-semibold text-brand hover:underline"
+                >
+                  View All →
+                </button>
+              </div>
+              <div className="grid grid-cols-2 md:grid-cols-3 gap-2.5">
+                {visibleCats.map(c => {
+                  const availCount = c.items.filter(i => i.is_available).length;
+                  return (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onClick={() => { setVf('all'); setCat(c.id); setTab('menu'); }}
+                      className="rounded-2xl bg-white hover:border-brand/50 border border-slate-200/80 p-3.5 text-left transition shadow-sm flex items-center gap-3 group"
+                    >
+                      <span className={`w-10 h-10 rounded-xl grid place-items-center shrink-0 border ${c.station === 'BAR' ? 'bg-purple-50 border-purple-100 text-purple-600' : 'bg-orange-50 border-orange-100 text-brand'}`}>
+                        <CatIcon cat={c} className="w-5 h-5" />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <div className="text-xs font-bold text-ink group-hover:text-brand truncate">{name(c)}</div>
+                        <div className="text-[11px] text-slate-500">{availCount} {c.station === 'BAR' ? 'drinks' : 'dishes'}</div>
+                      </div>
+                    </button>
+                  );
+                })}
               </div>
             </div>
           </div>
 
-          <div className="relative z-10 pt-5 text-[11px] text-slate-500 flex items-center justify-center gap-1.5">
+          <div className="relative z-10 pt-6 text-[11px] text-slate-500 flex items-center justify-center gap-1.5">
             <img src="/kairoedge-logo.jpg" alt="" className="w-4 h-4 rounded-full object-cover border border-slate-300" />
             <span>Powered by <b className="text-slate-700">KairoEdge Technologies Pvt Ltd</b></span>
           </div>

@@ -5,7 +5,10 @@ import { useSocket, beep } from '../socket.js';
 import { mins, Modal } from '../ui.jsx';
 import { IconKitchen, IconWine, IconBell, IconClock, IconPrint, IconDownload } from '../Icons.jsx';
 
-const NEXT = { NEW: ['PREPARING', 'Start Cooking'], PREPARING: ['READY', 'Mark Ready'], READY: ['SERVED', 'Serve ✓'] };
+const NEXT_BY_STATION = {
+  KITCHEN: { NEW: ['PREPARING', 'Start Cooking'], PREPARING: ['READY', 'Mark Ready'], READY: ['SERVED', 'Serve ✓'] },
+  BAR: { NEW: ['PREPARING', 'Start Mixing'], PREPARING: ['READY', 'Drink Ready'], READY: ['SERVED', 'Serve ✓'] },
+};
 const CLR = {
   NEW: 'border-l-blue-500 bg-blue-50/40',
   PREPARING: 'border-l-amber-500 bg-amber-50/40',
@@ -21,18 +24,27 @@ const HIST_CLR = {
   CANCELLED: 'bg-red-50 text-red-600 border border-red-200 line-through',
 };
 
-export default function Kitchen() {
+export default function Kitchen({ fixedStation = null }) {
   const token = useAuth(s => s.accessToken);
   const hotel = useAuth(s => s.hotel);
   const user = useAuth(s => s.user);
   const isReadOnly = user?.role === 'MANAGER';
   const push = useToast(s => s.push);
 
+  const lockedStation = user?.role === 'BAR' || (user?.permissions?.bar_access && !user?.permissions?.kitchen_access)
+    ? 'BAR'
+    : user?.role === 'KITCHEN' || (user?.permissions?.kitchen_access && !user?.permissions?.bar_access)
+    ? 'KITCHEN'
+    : fixedStation;
+
   const todayIso = new Date().toISOString().slice(0, 10);
   const [view, setView] = useState('live'); // live | history
   const [orders, setOrders] = useState([]);
   const [historyData, setHistoryData] = useState({ orders: [], summary: {} });
-  const [station, setStation] = useState('');
+  const [station, setStation] = useState(lockedStation || 'KITCHEN');
+  const effectiveStation = lockedStation || station;
+  const isBar = effectiveStation === 'BAR';
+  const NEXT = NEXT_BY_STATION[isBar ? 'BAR' : 'KITCHEN'];
   const [statusFilter, setStatusFilter] = useState('ALL'); // ALL | NEW | PREPARING | READY
   const [q, setQ] = useState('');
   const [rangePreset, setRangePreset] = useState('24h'); // 24h | today | 7d | 30d | custom
@@ -54,23 +66,23 @@ export default function Kitchen() {
 
   const historyQs = useMemo(() => {
     const p = new URLSearchParams();
-    if (station) p.set('station', station);
+    if (effectiveStation) p.set('station', effectiveStation);
     if (rangePreset !== '24h' && from && to) { p.set('from', from); p.set('to', to); }
     const str = p.toString();
     return str ? '?' + str : '';
-  }, [station, rangePreset, from, to]);
+  }, [effectiveStation, rangePreset, from, to]);
 
   const load = useCallback(() => {
     if (!useAuth.getState().accessToken) return;
     if (view === 'live') {
-      const qs = station ? `?station=${station}` : '';
+      const qs = effectiveStation ? `?station=${effectiveStation}` : '';
       api('/api/staff/kitchen/orders' + qs).then(setOrders).catch(e => push(errMsg(e), 'error'));
     } else {
       api('/api/staff/kitchen/history' + historyQs)
         .then(d => setHistoryData(Array.isArray(d) ? { orders: d, summary: {} } : d))
         .catch(e => push(errMsg(e), 'error'));
     }
-  }, [station, view, historyQs]);
+  }, [effectiveStation, view, historyQs]);
 
   useEffect(() => { load(); }, [load]);
   useEffect(() => { const id = setInterval(() => tick(x => x + 1), 30000); return () => clearInterval(id); }, []);
@@ -80,8 +92,13 @@ export default function Kitchen() {
   }, load);
 
   const setItem = async (id, status) => { try { await api(`/api/staff/order-items/${id}/status`, { method: 'PATCH', body: { status } }); load(); } catch (e) { push(errMsg(e), 'error'); } };
-  const setAll = async (o, status) => { try { await api(`/api/staff/orders/${o.orderId}/status`, { method: 'PATCH', body: { status, station: station || undefined } }); load(); } catch (e) { push(errMsg(e), 'error'); } };
-  const openStock = async () => { try { setStock((await api('/api/staff/menu')).flatMap(c => c.items)); } catch (e) { push(errMsg(e), 'error'); } };
+  const setAll = async (o, status) => { try { await api(`/api/staff/orders/${o.orderId}/status`, { method: 'PATCH', body: { status, station: effectiveStation || undefined } }); load(); } catch (e) { push(errMsg(e), 'error'); } };
+  const openStock = async () => {
+    try {
+      const cats = await api('/api/staff/menu');
+      setStock(cats.filter(c => !effectiveStation || c.station === effectiveStation).flatMap(c => c.items));
+    } catch (e) { push(errMsg(e), 'error'); }
+  };
   const toggle = async i => { try { await api(`/api/staff/menu-items/${i.id}/availability`, { method: 'POST', body: { available: !i.is_available } }); setStock(s => s.map(x => x.id === i.id ? { ...x, is_available: x.is_available ? 0 : 1 } : x)); } catch (e) { push(errMsg(e), 'error'); } };
 
   const allLiveItems = orders.flatMap(o => o.items);
@@ -129,11 +146,13 @@ export default function Kitchen() {
       <div className="card flex flex-wrap items-center gap-2 !py-3">
         <div className="mr-auto">
           <h1 className="font-heading text-xl font-bold text-ink inline-flex items-center gap-2">
-            {station === 'BAR' ? <IconWine className="w-5 h-5 text-brand" /> : <IconKitchen className="w-5 h-5 text-brand" />}
-            <span>{station === 'BAR' ? 'Bar KOT Display' : 'Kitchen & Bar KOT'}</span>
+            {isBar ? <IconWine className="w-5 h-5 text-purple-600" /> : <IconKitchen className="w-5 h-5 text-brand" />}
+            <span>{isBar ? 'Bar Counter KOT Display' : 'Kitchen KOT Display'}</span>
           </h1>
           <div className="text-xs text-slate-500">
-            {view === 'live' ? `${visibleOrders.length} active ticket(s)` : `${history.length} completed order(s)`}
+            {view === 'live'
+              ? `${visibleOrders.length} active ${isBar ? 'bar' : 'kitchen'} ticket(s)`
+              : `${history.length} completed ${isBar ? 'bar' : 'kitchen'} order(s)`}
           </div>
         </div>
 
@@ -145,13 +164,15 @@ export default function Kitchen() {
           ))}
         </div>
 
-        <div className="flex gap-1.5">
-          {(hotel?.has_bar ? ['', 'KITCHEN', 'BAR'] : ['', 'KITCHEN']).map(s => (
-            <button key={s} onClick={() => setStation(s)} className={`btn !min-h-[38px] !py-1.5 !px-3 text-xs ${station === s ? 'btn-primary' : 'btn-ghost'}`}>
-              {s === 'BAR' ? 'Bar' : s === 'KITCHEN' ? 'Kitchen' : 'All Stations'}
-            </button>
-          ))}
-        </div>
+        {!lockedStation && (
+          <div className="flex gap-1.5">
+            {(hotel?.has_bar ? ['', 'KITCHEN', 'BAR'] : ['', 'KITCHEN']).map(s => (
+              <button key={s} onClick={() => setStation(s)} className={`btn !min-h-[38px] !py-1.5 !px-3 text-xs ${station === s ? 'btn-primary' : 'btn-ghost'}`}>
+                {s === 'BAR' ? 'Bar' : s === 'KITCHEN' ? 'Kitchen' : 'All Stations'}
+              </button>
+            ))}
+          </div>
+        )}
 
         <button className={`btn !min-h-[38px] !py-1.5 !px-3 text-xs ${sound ? 'btn-green' : 'btn-ghost'}`} onClick={() => { setSound(s => !s); beep(1); }}>
           <IconBell className="w-3.5 h-3.5" />
@@ -197,12 +218,14 @@ export default function Kitchen() {
           </div>
 
           {dishSummary.length > 0 && (
-            <div className="card !py-2.5 !px-3.5 flex flex-wrap items-center gap-2 bg-orange-50/50 border-orange-200/70">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-orange-900 shrink-0">Active Prep Queue:</span>
+            <div className={`card !py-2.5 !px-3.5 flex flex-wrap items-center gap-2 ${isBar ? 'bg-purple-50/50 border-purple-200/70' : 'bg-orange-50/50 border-orange-200/70'}`}>
+              <span className={`text-[11px] font-bold uppercase tracking-wider shrink-0 ${isBar ? 'text-purple-900' : 'text-orange-900'}`}>
+                {isBar ? 'Active Bar Queue:' : 'Active Prep Queue:'}
+              </span>
               <div className="flex flex-wrap gap-1.5">
                 {dishSummary.map(([dish, qty]) => (
-                  <span key={dish} className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-orange-200/80 text-xs font-medium text-ink shadow-sm">
-                    <b className="text-brand">{qty}×</b> {dish}
+                  <span key={dish} className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border text-xs font-medium text-ink shadow-sm ${isBar ? 'border-purple-200/80' : 'border-orange-200/80'}`}>
+                    <b className={isBar ? 'text-purple-700' : 'text-brand'}>{qty}×</b> {dish}
                   </span>
                 ))}
               </div>
@@ -211,9 +234,9 @@ export default function Kitchen() {
 
           {!visibleOrders.length && (
             <div className="card text-center py-16 space-y-2">
-              <IconKitchen className="w-10 h-10 text-slate-300 mx-auto" />
-              <div className="font-heading font-semibold text-base text-ink">No Pending Kitchen Orders</div>
-              <p className="text-xs text-slate-500">New table orders will pop in automatically with live status updates.</p>
+              {isBar ? <IconWine className="w-10 h-10 text-purple-300 mx-auto" /> : <IconKitchen className="w-10 h-10 text-slate-300 mx-auto" />}
+              <div className="font-heading font-semibold text-base text-ink">{isBar ? 'No Pending Bar Orders' : 'No Pending Kitchen Orders'}</div>
+              <p className="text-xs text-slate-500">New {isBar ? 'bar & drinks' : 'kitchen food'} orders will pop in automatically with live updates.</p>
             </div>
           )}
 
@@ -310,12 +333,12 @@ export default function Kitchen() {
           <div className="card space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h3 className="font-heading font-semibold text-base">Kitchen &amp; Bar History Report</h3>
-                <p className="text-xs text-slate-500">Filter by timeframe or station and export Kitchen/Bar order history as CSV, Excel, or PDF.</p>
+                <h3 className="font-heading font-semibold text-base">{isBar ? 'Bar Counter History Report' : 'Kitchen History Report'}</h3>
+                <p className="text-xs text-slate-500">Filter by timeframe and export {isBar ? 'Bar Counter' : 'Kitchen'} order history as CSV, Excel, or PDF.</p>
               </div>
               <div className="flex flex-wrap gap-2">
-                <button className="btn btn-ghost !min-h-[36px] !py-1.5 text-xs" onClick={() => openFile('/api/staff/kitchen/report.csv' + historyQs, { download: 'kitchen-report.csv' })}><IconDownload className="w-3.5 h-3.5" /> CSV</button>
-                <button className="btn btn-ghost !min-h-[36px] !py-1.5 text-xs" onClick={() => openFile('/api/staff/kitchen/report.xlsx' + historyQs, { download: 'kitchen-report.xlsx' })}><IconDownload className="w-3.5 h-3.5" /> Excel (.xlsx)</button>
+                <button className="btn btn-ghost !min-h-[36px] !py-1.5 text-xs" onClick={() => openFile('/api/staff/kitchen/report.csv' + historyQs, { download: isBar ? 'bar-report.csv' : 'kitchen-report.csv' })}><IconDownload className="w-3.5 h-3.5" /> CSV</button>
+                <button className="btn btn-ghost !min-h-[36px] !py-1.5 text-xs" onClick={() => openFile('/api/staff/kitchen/report.xlsx' + historyQs, { download: isBar ? 'bar-report.xlsx' : 'kitchen-report.xlsx' })}><IconDownload className="w-3.5 h-3.5" /> Excel (.xlsx)</button>
                 <button className="btn btn-primary !min-h-[36px] !py-1.5 text-xs" onClick={() => openFile('/api/staff/kitchen/report.pdf' + historyQs)}><IconPrint className="w-3.5 h-3.5" /> PDF Report</button>
               </div>
             </div>

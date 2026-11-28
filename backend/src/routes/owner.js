@@ -279,7 +279,7 @@ r.get('/users', requirePerm('manage_staff', 'view_reports'), ah(async (req, res)
 }));
 r.post('/users', requirePerm('manage_staff'), validate(z.object({
   name: z.string().min(1).max(100), email: z.string().email(), password: z.string().min(8).max(100),
-  pin: z.string().regex(/^\d{4,6}$/).optional(), role: z.enum(['MANAGER', 'CASHIER', 'KITCHEN', 'WAITER']),
+  pin: z.string().regex(/^\d{4,6}$/).optional(), role: z.enum(['MANAGER', 'CASHIER', 'KITCHEN', 'BAR', 'WAITER']),
   permissions: z.record(z.boolean()).optional(),
 })), ah(async (req, res) => {
   const access = await getHotelAccess(H(req));
@@ -293,7 +293,7 @@ r.post('/users', requirePerm('manage_staff'), validate(z.object({
 }));
 r.patch('/users/:id', requirePerm('manage_staff'), validate(z.object({
   is_active: z.boolean().optional(), password: z.string().min(8).optional(),
-  pin: z.string().regex(/^\d{4,6}$/).optional(), role: z.enum(['MANAGER', 'CASHIER', 'KITCHEN', 'WAITER']).optional(),
+  pin: z.string().regex(/^\d{4,6}$/).optional(), role: z.enum(['MANAGER', 'CASHIER', 'KITCHEN', 'BAR', 'WAITER']).optional(),
   permissions: z.record(z.boolean()).optional(),
 })), ah(async (req, res) => {
   const u = await one("SELECT * FROM users WHERE id=? AND hotel_id=? AND role<>'OWNER'", [+req.params.id, H(req)]);

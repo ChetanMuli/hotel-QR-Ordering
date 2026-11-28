@@ -122,8 +122,14 @@ async function loadKitchenHistory(hotelId, { station, from, to }) {
   };
 }
 
-r.get('/kitchen/orders', requirePerm('kitchen_access'), ah(async (req, res) => {
-  const station = req.query.station ? String(req.query.station) : null;
+function resolveStation(user, requested) {
+  if (user.role === 'BAR' || (user.permissions?.bar_access && !user.permissions?.kitchen_access)) return 'BAR';
+  if (user.role === 'KITCHEN' || (user.permissions?.kitchen_access && !user.permissions?.bar_access)) return 'KITCHEN';
+  return requested === 'BAR' || requested === 'KITCHEN' ? requested : null;
+}
+
+r.get('/kitchen/orders', requirePerm('kitchen_access', 'bar_access'), ah(async (req, res) => {
+  const station = resolveStation(req.user, req.query.station ? String(req.query.station).toUpperCase() : null);
   const items = await q(`SELECT oi.id,oi.order_id,oi.name,oi.qty,oi.notes,oi.options_json,oi.status,oi.station,oi.created_at,o.table_id,t.number tableNumber,t.floor tableFloor,t.area tableArea,o.notes orderNotes
     FROM order_items oi JOIN orders o ON o.id=oi.order_id JOIN dining_tables t ON t.id=o.table_id
     WHERE oi.hotel_id=? AND oi.status IN ('NEW','PREPARING','READY') ${station ? 'AND oi.station=?' : ''} ORDER BY oi.created_at DESC, oi.id`, station ? [req.user.hotelId, station] : [req.user.hotelId]);
@@ -134,51 +140,65 @@ r.get('/kitchen/orders', requirePerm('kitchen_access'), ah(async (req, res) => {
   }
   res.json([...byOrder.values()]);
 }));
-r.get('/kitchen/history', requirePerm('kitchen_access'), ah(async (req, res) => {
-  const { station, from, to } = req.query;
-  const data = await loadKitchenHistory(req.user.hotelId, { station: station ? String(station) : null, from: from ? String(from) : null, to: to ? String(to) : null });
+r.get('/kitchen/history', requirePerm('kitchen_access', 'bar_access'), ah(async (req, res) => {
+  const { from, to } = req.query;
+  const station = resolveStation(req.user, req.query.station ? String(req.query.station).toUpperCase() : null);
+  const data = await loadKitchenHistory(req.user.hotelId, { station, from: from ? String(from) : null, to: to ? String(to) : null });
   res.json({ orders: data.orders, summary: data.summary });
 }));
-r.get('/kitchen/report.csv', requirePerm('kitchen_access', 'view_reports'), ah(async (req, res) => {
-  const { station, from, to } = req.query;
-  const data = await loadKitchenHistory(req.user.hotelId, { station: station ? String(station) : null, from: from ? String(from) : null, to: to ? String(to) : null });
-  res.setHeader('Content-Disposition', 'attachment; filename="kitchen-history-report.csv"');
+r.get('/kitchen/report.csv', requirePerm('kitchen_access', 'bar_access', 'view_reports'), ah(async (req, res) => {
+  const { from, to } = req.query;
+  const station = resolveStation(req.user, req.query.station ? String(req.query.station).toUpperCase() : null);
+  const fname = station === 'BAR' ? 'bar-history-report.csv' : 'kitchen-history-report.csv';
+  const data = await loadKitchenHistory(req.user.hotelId, { station, from: from ? String(from) : null, to: to ? String(to) : null });
+  res.setHeader('Content-Disposition', `attachment; filename="${fname}"`);
   res.type('text/csv').send(toCsv(data.flatRows));
 }));
-r.get('/kitchen/report.xlsx', requirePerm('kitchen_access', 'view_reports'), ah(async (req, res) => {
-  const { station, from, to } = req.query;
-  const data = await loadKitchenHistory(req.user.hotelId, { station: station ? String(station) : null, from: from ? String(from) : null, to: to ? String(to) : null });
-  res.setHeader('Content-Disposition', 'attachment; filename="kitchen-history-report.xlsx"');
+r.get('/kitchen/report.xlsx', requirePerm('kitchen_access', 'bar_access', 'view_reports'), ah(async (req, res) => {
+  const { from, to } = req.query;
+  const station = resolveStation(req.user, req.query.station ? String(req.query.station).toUpperCase() : null);
+  const title = station === 'BAR' ? 'Bar Counter Order Report' : station === 'KITCHEN' ? 'Kitchen Order Report' : 'Kitchen & Bar Order Report';
+  const fname = station === 'BAR' ? 'bar-history-report.xlsx' : 'kitchen-history-report.xlsx';
+  const data = await loadKitchenHistory(req.user.hotelId, { station, from: from ? String(from) : null, to: to ? String(to) : null });
+  res.setHeader('Content-Disposition', `attachment; filename="${fname}"`);
   res.type('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-  await tableXlsx('Kitchen & Bar Order Report', data.flatRows, res, { hotelName: data.hotelName, period: from && to ? `${from} to ${to}` : 'Last 24 Hours' });
+  await tableXlsx(title, data.flatRows, res, { hotelName: data.hotelName, period: from && to ? `${from} to ${to}` : 'Last 24 Hours' });
 }));
-r.get('/kitchen/report.pdf', requirePerm('kitchen_access', 'view_reports'), ah(async (req, res) => {
-  const { station, from, to } = req.query;
-  const data = await loadKitchenHistory(req.user.hotelId, { station: station ? String(station) : null, from: from ? String(from) : null, to: to ? String(to) : null });
+r.get('/kitchen/report.pdf', requirePerm('kitchen_access', 'bar_access', 'view_reports'), ah(async (req, res) => {
+  const { from, to } = req.query;
+  const station = resolveStation(req.user, req.query.station ? String(req.query.station).toUpperCase() : null);
+  const title = station === 'BAR' ? 'Bar Counter Order Report' : station === 'KITCHEN' ? 'Kitchen Order Report' : 'Kitchen & Bar Order Report';
+  const data = await loadKitchenHistory(req.user.hotelId, { station, from: from ? String(from) : null, to: to ? String(to) : null });
   res.type('pdf');
-  tablePdf('Kitchen & Bar Order Report', data.flatRows, res, { hotelName: data.hotelName, period: from && to ? `${from} to ${to}` : 'Last 24 Hours' });
+  tablePdf(title, data.flatRows, res, { hotelName: data.hotelName, period: from && to ? `${from} to ${to}` : 'Last 24 Hours' });
 }));
-r.patch('/order-items/:id/status', requirePerm('kitchen_access'), validate(z.object({ status: z.enum(['NEW', 'PREPARING', 'READY', 'SERVED']) })),
+r.patch('/order-items/:id/status', requirePerm('kitchen_access', 'bar_access'), validate(z.object({ status: z.enum(['NEW', 'PREPARING', 'READY', 'SERVED']) })),
   ah(async (req, res) => {
-    if (req.user.role === 'MANAGER') throw forbidden('Managers can view kitchen order status only; Kitchen/Bar staff updates status.');
+    if (req.user.role === 'MANAGER') throw forbidden('Managers can view order status only; Kitchen/Bar staff updates status.');
+    const forced = resolveStation(req.user, null);
+    if (forced) {
+      const it = await one('SELECT station FROM order_items WHERE id=? AND hotel_id=?', [+req.params.id, req.user.hotelId]);
+      if (it && it.station !== forced) throw forbidden(`This item belongs to ${it.station}, not your ${forced} station.`);
+    }
     await tx((conn, emit) => setItemStatus(conn, emit, { hotelId: req.user.hotelId, itemId: +req.params.id, status: req.body.status }));
     res.json({ ok: true });
   }));
-r.patch('/orders/:id/status', requirePerm('kitchen_access'), validate(z.object({ status: z.enum(['PREPARING', 'READY', 'SERVED']), station: z.string().optional() })),
+r.patch('/orders/:id/status', requirePerm('kitchen_access', 'bar_access'), validate(z.object({ status: z.enum(['PREPARING', 'READY', 'SERVED']), station: z.string().optional() })),
   ah(async (req, res) => {
-    if (req.user.role === 'MANAGER') throw forbidden('Managers can view kitchen order status only; Kitchen/Bar staff updates status.');
+    if (req.user.role === 'MANAGER') throw forbidden('Managers can view order status only; Kitchen/Bar staff updates status.');
+    const station = resolveStation(req.user, req.body.station ? String(req.body.station).toUpperCase() : null);
     await tx(async (conn, emit) => {
       const o = await one('SELECT * FROM orders WHERE id=? AND hotel_id=?', [+req.params.id, req.user.hotelId], conn);
       if (!o) throw notFound('Order not found');
       const rank = { NEW: 0, PREPARING: 1, READY: 2, SERVED: 3 };
-      const items = await q("SELECT id,status FROM order_items WHERE order_id=? AND status<>'CANCELLED' " + (req.body.station ? 'AND station=?' : ''), req.body.station ? [o.id, req.body.station] : [o.id], conn);
+      const items = await q("SELECT id,status FROM order_items WHERE order_id=? AND status<>'CANCELLED' " + (station ? 'AND station=?' : ''), station ? [o.id, station] : [o.id], conn);
       for (const i of items) if (rank[i.status] < rank[req.body.status]) await conn.query('UPDATE order_items SET status=? WHERE id=?', [req.body.status, i.id]);
       await refreshOrderStatus(conn, o.id);
       emit(req.user.hotelId, 'order.status_changed', { orderId: o.id, status: req.body.status, tableId: o.table_id }, o.table_id);
     });
     res.json({ ok: true });
   }));
-r.post('/menu-items/:id/availability', requirePerm('kitchen_access', 'manage_menu'), validate(z.object({ available: z.boolean() })), ah(async (req, res) => {
+r.post('/menu-items/:id/availability', requirePerm('kitchen_access', 'bar_access', 'manage_menu'), validate(z.object({ available: z.boolean() })), ah(async (req, res) => {
   const [u] = await (await import('../db.js')).pool.query('UPDATE menu_items SET is_available=? WHERE id=? AND hotel_id=?', [req.body.available ? 1 : 0, +req.params.id, req.user.hotelId]);
   if (!u.affectedRows) throw notFound('Item not found');
   const { flush } = await import('../realtime.js');
