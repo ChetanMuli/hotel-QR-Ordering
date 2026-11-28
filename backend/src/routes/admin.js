@@ -95,4 +95,35 @@ r.get('/stats', ah(async (req, res) => {
   const mrr = await one('SELECT COALESCE(SUM(amount),0) s FROM subscription_payments WHERE paid_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 30 DAY)');
   res.json({ hotels: hotels.total, activeHotels: +hotels.active || 0, subscriptions: subs, platformGMV: rev.gmv, paidBills: rev.bills, subscriptionRevenue30d: mrr.s });
 }));
+r.put('/hotels/:id/bank', validate(z.object({
+  upi_id: z.string().max(120).nullish(),
+  upi_name: z.string().max(120).nullish(),
+  bank_account_name: z.string().max(120).nullish(),
+  bank_name: z.string().max(120).nullish(),
+  bank_account_number: z.string().max(40).nullish(),
+  bank_ifsc: z.string().max(20).nullish(),
+})), ah(async (req, res) => {
+  const id = +req.params.id;
+  if (!(await one('SELECT id FROM hotels WHERE id=?', [id]))) throw notFound('Hotel not found');
+  const b = req.body;
+  const upiId = b.upi_id?.trim() || null;
+  const upiName = b.upi_name?.trim() || null;
+  const accHolder = b.bank_account_name?.trim() || null;
+  const bankName = b.bank_name?.trim() || null;
+  const accNo = b.bank_account_number?.replace(/\s+/g, '').trim() || null;
+  const ifsc = b.bank_ifsc?.trim().toUpperCase() || null;
+  if (upiId && !/^[a-zA-Z0-9._-]{2,}@[a-zA-Z0-9.-]{2,}$/.test(upiId)) throw bad('Invalid UPI ID format (e.g. hotelname@okaxis)');
+  if (accNo && !/^\d{9,18}$/.test(accNo)) throw bad('Bank Account Number must be 9 to 18 digits');
+  if (ifsc && !/^[A-Z]{4}0[A-Z0-9]{6}$/.test(ifsc)) throw bad('Invalid IFSC code (11 chars, e.g. HDFC0001234)');
+  if ((accNo && !ifsc) || (ifsc && !accNo)) throw bad('Please provide both Bank Account Number and IFSC Code');
+  await q('UPDATE hotels SET upi_id=?,upi_name=?,bank_account_name=?,bank_name=?,bank_account_number=?,bank_ifsc=? WHERE id=?',
+    [upiId, upiName, accHolder, bankName, accNo, ifsc, id]);
+  await tx(c => audit(c, { hotelId: id, userId: req.user.id, action: 'SUPER_BANK_UPDATED', entity: 'hotel', entityId: id, after: { upi_id: upiId, bank_name: bankName, bank_ifsc: ifsc } }));
+  res.json({ ok: true });
+}));
+r.get('/audit-logs', ah(async (req, res) => {
+  const hid = req.query.hotel_id ? +req.query.hotel_id : null;
+  const rows = await q(`SELECT a.*, h.name hotel_name, u.name user_name FROM audit_logs a LEFT JOIN hotels h ON h.id=a.hotel_id LEFT JOIN users u ON u.id=a.user_id ${hid ? 'WHERE a.hotel_id=?' : ''} ORDER BY a.id DESC LIMIT 200`, hid ? [hid] : []);
+  res.json(rows);
+}));
 export default r;

@@ -4,7 +4,7 @@ import { useAuth, useToast } from './store.js';
 import { api } from './api.js';
 import { useSocket, beep } from './socket.js';
 import { Modal, Toasts } from './ui.jsx';
-import { IconFloor, IconCard, IconKitchen, IconQr, IconUtensils, IconUsers, IconChart, IconBank, IconSettings, IconBuilding, IconLayers, IconLogout, IconMenu, IconBell } from './Icons.jsx';
+import { IconFloor, IconCard, IconKitchen, IconQr, IconUtensils, IconUsers, IconChart, IconBank, IconSettings, IconBuilding, IconLayers, IconLogout, IconMenu, IconBell, IconClock, IconReceipt } from './Icons.jsx';
 import Login from './pages/Login.jsx';
 import Customer from './pages/Customer.jsx';
 import Kitchen from './pages/Kitchen.jsx';
@@ -32,14 +32,27 @@ function navLinksFor(user) {
 }
 
 const SUPER_LINKS = [
-  ['/super', 'Platform Overview', IconChart],
+  ['/super', 'Dashboard Overview', IconChart],
   ['/super/hotels', 'Hotels Directory', IconBuilding],
+  ['/super/subscriptions', 'Subscriptions', IconClock],
+  ['/super/banks', 'Bank & UPI Status', IconBank],
   ['/super/plans', 'Plans & Pricing', IconLayers],
-  ['/super/payments', 'Subscription Ledger', IconBank],
+  ['/super/payments', 'Billing & Ledger', IconReceipt],
+  ['/super/logs', 'Activity Logs', IconBell],
+];
+
+const SUPER_HOTEL_LINKS = [
+  ['/super/hotel/floor', 'Floor & Billing', IconFloor],
+  ['/super/hotel/tables', 'Floors, Tables & QR', IconQr],
+  ['/super/hotel/menu', 'Menu & Import', IconUtensils],
+  ['/super/hotel/bank', 'Bank & UPI Setup', IconBank],
+  ['/super/hotel/staff', 'Staff & Permissions', IconUsers],
+  ['/super/hotel/reports', 'Analytics & Export', IconChart],
+  ['/super/hotel/settings', 'Hotel Settings', IconSettings],
 ];
 
 function StaffLayout() {
-  const { user, accessToken, hotel, subscription, blocked, logout, setSession } = useAuth();
+  const { user, accessToken, hotel, subscription, blocked, logout, setSession, superHotelId, setSuperHotelId } = useAuth();
   const push = useToast(s => s.push);
   const nav = useNavigate();
   const loc = useLocation();
@@ -114,12 +127,31 @@ function StaffLayout() {
               to={to}
               end={to === '/super'}
               onClick={onPick}
-              className={({ isActive }) => `flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm whitespace-nowrap transition ${isActive ? 'bg-orange-50 text-brand font-semibold border border-orange-200/80' : 'text-slate-600 font-medium hover:bg-slate-50 hover:text-ink border border-transparent'}`}
+              className={({ isActive }) => `flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm whitespace-nowrap transition ${isActive ? 'bg-orange-50 text-brand font-semibold border border-orange-200/80' : 'text-slate-600 font-medium hover:bg-slate-50 hover:text-ink border border-transparent'}`}
             >
               <Icon className="w-4 h-4" />
               <span>{label}</span>
             </NavLink>
           ))}
+          {superHotelId && (
+            <>
+              <div className="px-2.5 pt-3 pb-1.5 text-[10px] uppercase tracking-wider text-slate-400 font-semibold border-t border-slate-100 mt-2 flex items-center justify-between">
+                <span>Hotel Workspace</span>
+                <button type="button" onClick={() => { setSuperHotelId(null); nav('/super/hotels'); onPick?.(); }} className="text-[10px] text-brand hover:underline normal-case">Exit</button>
+              </div>
+              {SUPER_HOTEL_LINKS.map(([to, label, Icon]) => (
+                <NavLink
+                  key={to}
+                  to={to}
+                  onClick={onPick}
+                  className={({ isActive }) => `flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm whitespace-nowrap transition ${isActive ? 'bg-slate-900 text-white font-semibold' : 'text-slate-600 font-medium hover:bg-slate-50 hover:text-ink'}`}
+                >
+                  <Icon className="w-4 h-4" />
+                  <span>{label}</span>
+                </NavLink>
+              ))}
+            </>
+          )}
         </>
       )}
     </>
@@ -298,8 +330,11 @@ export default function App() {
           <Route path="/admin" element={<Guard roles={['OWNER', 'MANAGER', 'CASHIER']} perm={['manage_tables_qr', 'manage_menu', 'manage_staff', 'view_reports', 'settings_access']}><Owner /></Guard>} />
           <Route path="/super" element={<Guard roles={['SUPER_ADMIN']}><Super section="overview" /></Guard>} />
           <Route path="/super/hotels" element={<Guard roles={['SUPER_ADMIN']}><Super section="hotels" /></Guard>} />
+          <Route path="/super/subscriptions" element={<Guard roles={['SUPER_ADMIN']}><Super section="subscriptions" /></Guard>} />
+          <Route path="/super/banks" element={<Guard roles={['SUPER_ADMIN']}><Super section="banks" /></Guard>} />
           <Route path="/super/plans" element={<Guard roles={['SUPER_ADMIN']}><Super section="plans" /></Guard>} />
           <Route path="/super/payments" element={<Guard roles={['SUPER_ADMIN']}><Super section="payments" /></Guard>} />
+          <Route path="/super/logs" element={<Guard roles={['SUPER_ADMIN']}><Super section="logs" /></Guard>} />
           <Route path="/super/hotel/menu" element={<Guard roles={['SUPER_ADMIN']}><Super section="hotel-menu" /></Guard>} />
           <Route path="/super/hotel/tables" element={<Guard roles={['SUPER_ADMIN']}><Super section="hotel-tables" /></Guard>} />
           <Route path="/super/hotel/staff" element={<Guard roles={['SUPER_ADMIN']}><Super section="hotel-staff" /></Guard>} />

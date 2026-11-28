@@ -5,7 +5,7 @@ import { useSocket, beep } from '../socket.js';
 import { mins, Modal } from '../ui.jsx';
 import { IconKitchen, IconWine, IconBell, IconClock, IconPrint, IconDownload } from '../Icons.jsx';
 
-const NEXT = { NEW: ['PREPARING', 'Start'], PREPARING: ['READY', 'Ready'], READY: ['SERVED', 'Served'] };
+const NEXT = { NEW: ['PREPARING', 'Start Cooking'], PREPARING: ['READY', 'Mark Ready'], READY: ['SERVED', 'Serve ✓'] };
 const CLR = {
   NEW: 'border-l-blue-500 bg-blue-50/40',
   PREPARING: 'border-l-amber-500 bg-amber-50/40',
@@ -33,6 +33,7 @@ export default function Kitchen() {
   const [orders, setOrders] = useState([]);
   const [historyData, setHistoryData] = useState({ orders: [], summary: {} });
   const [station, setStation] = useState('');
+  const [statusFilter, setStatusFilter] = useState('ALL'); // ALL | NEW | PREPARING | READY
   const [q, setQ] = useState('');
   const [rangePreset, setRangePreset] = useState('24h'); // 24h | today | 7d | 30d | custom
   const [from, setFrom] = useState(todayIso);
@@ -83,23 +84,42 @@ export default function Kitchen() {
   const openStock = async () => { try { setStock((await api('/api/staff/menu')).flatMap(c => c.items)); } catch (e) { push(errMsg(e), 'error'); } };
   const toggle = async i => { try { await api(`/api/staff/menu-items/${i.id}/availability`, { method: 'POST', body: { available: !i.is_available } }); setStock(s => s.map(x => x.id === i.id ? { ...x, is_available: x.is_available ? 0 : 1 } : x)); } catch (e) { push(errMsg(e), 'error'); } };
 
+  const allLiveItems = orders.flatMap(o => o.items);
+  const counts = {
+    ALL: orders.length,
+    NEW: allLiveItems.filter(i => i.status === 'NEW').length,
+    PREPARING: allLiveItems.filter(i => i.status === 'PREPARING').length,
+    READY: allLiveItems.filter(i => i.status === 'READY').length,
+  };
+
   const visibleOrders = useMemo(() => {
     const t = q.trim().toLowerCase();
-    if (!t) return orders;
-    return orders.filter(o =>
-      String(o.tableNumber).toLowerCase().includes(t) ||
-      (o.tableFloor || '').toLowerCase().includes(t) ||
-      (o.tableArea || '').toLowerCase().includes(t) ||
-      o.items.some(i => i.name.toLowerCase().includes(t))
-    );
-  }, [orders, q]);
+    return orders.filter(o => {
+      if (statusFilter !== 'ALL' && !o.items.some(i => i.status === statusFilter)) return false;
+      if (!t) return true;
+      return (
+        String(o.tableNumber).toLowerCase().includes(t) ||
+        (o.tableFloor || '').toLowerCase().includes(t) ||
+        (o.tableArea || '').toLowerCase().includes(t) ||
+        o.items.some(i => i.name.toLowerCase().includes(t))
+      );
+    });
+  }, [orders, q, statusFilter]);
 
-  const allItems = visibleOrders.flatMap(o => o.items);
-  const counts = {
-    NEW: allItems.filter(i => i.status === 'NEW').length,
-    PREPARING: allItems.filter(i => i.status === 'PREPARING').length,
-    READY: allItems.filter(i => i.status === 'READY').length,
-  };
+  // Live Dish Batch Summary for Chefs ("What needs to be cooked right now")
+  const dishSummary = useMemo(() => {
+    const map = new Map();
+    for (const o of orders) {
+      for (const i of o.items) {
+        if (i.status === 'NEW' || i.status === 'PREPARING') {
+          const opts = i.options?.length ? ` (${i.options.map(x => x.name).join(', ')})` : '';
+          const k = i.name + opts;
+          map.set(k, (map.get(k) || 0) + i.qty);
+        }
+      }
+    }
+    return [...map.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8);
+  }, [orders]);
 
   const history = historyData.orders || [];
   const summary = historyData.summary || {};
@@ -151,18 +171,43 @@ export default function Kitchen() {
       {view === 'live' && (
         <>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap gap-2 text-xs font-semibold">
-              <span className="px-3 py-1.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200">New: {counts.NEW}</span>
-              <span className="px-3 py-1.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200">Preparing: {counts.PREPARING}</span>
-              <span className="px-3 py-1.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">Ready: {counts.READY}</span>
+            <div className="flex flex-wrap gap-1.5 text-xs font-semibold">
+              {[
+                ['ALL', `All Active (${counts.ALL})`, 'bg-slate-800 text-white border-slate-800', 'bg-white text-slate-600 border-slate-200'],
+                ['NEW', `New (${counts.NEW})`, 'bg-blue-600 text-white border-blue-600', 'bg-blue-50 text-blue-700 border-blue-200'],
+                ['PREPARING', `Preparing (${counts.PREPARING})`, 'bg-amber-500 text-white border-amber-500', 'bg-amber-50 text-amber-700 border-amber-200'],
+                ['READY', `Ready (${counts.READY})`, 'bg-emerald-600 text-white border-emerald-600', 'bg-emerald-50 text-emerald-700 border-emerald-200'],
+              ].map(([k, lbl, onCls, offCls]) => (
+                <button
+                  key={k}
+                  type="button"
+                  onClick={() => setStatusFilter(k)}
+                  className={`px-3 py-1.5 rounded-full border transition ${statusFilter === k ? onCls : offCls}`}
+                >
+                  {lbl}
+                </button>
+              ))}
             </div>
             <input
-              className="input !w-56 !min-h-[38px] !py-1.5 text-xs"
-              placeholder="Filter by table, floor or dish…"
+              className="input !w-60 !min-h-[38px] !py-1.5 text-xs"
+              placeholder="Search table, floor or dish…"
               value={q}
               onChange={e => setQ(e.target.value)}
             />
           </div>
+
+          {dishSummary.length > 0 && (
+            <div className="card !py-2.5 !px-3.5 flex flex-wrap items-center gap-2 bg-orange-50/50 border-orange-200/70">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-orange-900 shrink-0">Active Prep Queue:</span>
+              <div className="flex flex-wrap gap-1.5">
+                {dishSummary.map(([dish, qty]) => (
+                  <span key={dish} className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-orange-200/80 text-xs font-medium text-ink shadow-sm">
+                    <b className="text-brand">{qty}×</b> {dish}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
 
           {!visibleOrders.length && (
             <div className="card text-center py-16 space-y-2">
@@ -176,8 +221,11 @@ export default function Kitchen() {
             {visibleOrders.map(o => {
               const readyCnt = o.items.filter(i => i.status === 'READY' || i.status === 'SERVED').length;
               const pct = o.items.length ? Math.round((readyCnt / o.items.length) * 100) : 0;
+              const wait = mins(o.createdAt);
+              const allReady = o.items.every(i => i.status === 'READY' || i.status === 'SERVED');
+              const hasNew = o.items.some(i => i.status === 'NEW');
               return (
-                <div key={o.orderId} className="card !p-4 border-t-4 border-t-brand flex flex-col justify-between gap-3">
+                <div key={o.orderId} className={`card !p-4 border-t-4 flex flex-col justify-between gap-3 ${wait > 15 ? 'border-t-red-500 ring-1 ring-red-200' : allReady ? 'border-t-emerald-500' : 'border-t-brand'}`}>
                   <div>
                     <div className="flex items-start justify-between mb-2">
                       <div>
@@ -186,9 +234,9 @@ export default function Kitchen() {
                           Order #{o.orderId}{o.tableFloor ? ` · ${o.tableFloor}` : ''}{o.tableArea ? ` · ${o.tableArea}` : ''}
                         </div>
                       </div>
-                      <div className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold ${mins(o.createdAt) > 15 ? 'bg-red-50 text-red-600 border border-red-200' : mins(o.createdAt) > 10 ? 'bg-amber-50 text-amber-700 border border-amber-200' : 'bg-slate-100 text-slate-700'}`}>
+                      <div className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold ${wait > 15 ? 'bg-red-600 text-white' : wait > 10 ? 'bg-amber-50 text-amber-700 border border-amber-200' : 'bg-slate-100 text-slate-700'}`}>
                         <IconClock className="w-3.5 h-3.5" />
-                        <span>{mins(o.createdAt)} min</span>
+                        <span>{wait > 15 ? `URGENT · ${wait}m` : `${wait} min`}</span>
                       </div>
                     </div>
 
@@ -221,12 +269,12 @@ export default function Kitchen() {
                               </span>
                             ) : (
                               <button
-                                className={`btn !min-h-[38px] !py-1.5 !px-4 text-xs shrink-0 ${
+                                className={`btn !min-h-[38px] !py-1.5 !px-3.5 text-xs shrink-0 ${
                                   i.status === 'NEW' ? 'btn-primary' : i.status === 'PREPARING' ? 'bg-amber-500 text-white hover:bg-amber-600' : 'btn-green'
                                 }`}
                                 onClick={() => setItem(i.id, NEXT[i.status][0])}
                               >
-                                {NEXT[i.status][1]} →
+                                {NEXT[i.status][1]}
                               </button>
                             )}
                           </div>
@@ -236,14 +284,18 @@ export default function Kitchen() {
                   </div>
                   <div className="flex gap-2 pt-2 border-t border-slate-100">
                     {!isReadOnly && (
-                      <>
-                        <button className="btn btn-ghost flex-1 !min-h-[36px] text-xs" onClick={() => setAll(o, 'PREPARING')}>Start All</button>
-                        <button className="btn btn-green flex-1 !min-h-[36px] text-xs" onClick={() => setAll(o, 'READY')}>All Ready</button>
-                      </>
+                      allReady ? (
+                        <button className="btn btn-green flex-1 !min-h-[38px] text-xs" onClick={() => setAll(o, 'SERVED')}>Bump / Serve All ✓</button>
+                      ) : (
+                        <>
+                          {hasNew && <button className="btn btn-ghost flex-1 !min-h-[38px] text-xs" onClick={() => setAll(o, 'PREPARING')}>Start All</button>}
+                          <button className="btn btn-green flex-1 !min-h-[38px] text-xs" onClick={() => setAll(o, 'READY')}>All Ready</button>
+                        </>
+                      )
                     )}
-                    <button className={`btn btn-ghost !min-h-[36px] !px-3 text-xs ${isReadOnly ? 'w-full' : ''}`} onClick={() => { setKot(o); setTimeout(() => window.print(), 150); }}>
+                    <button className={`btn btn-ghost !min-h-[38px] !px-3 text-xs ${isReadOnly ? 'w-full' : ''}`} onClick={() => { setKot(o); setTimeout(() => window.print(), 150); }}>
                       <IconPrint className="w-3.5 h-3.5" />
-                      <span>Print KOT</span>
+                      <span>KOT</span>
                     </button>
                   </div>
                 </div>
