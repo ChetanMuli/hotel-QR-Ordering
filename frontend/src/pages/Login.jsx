@@ -59,7 +59,7 @@ export default function Login({ home }) {
   ];
 
   return (
-    <div className="min-h-screen w-full overflow-x-hidden flex items-start md:items-center justify-center p-3.5 sm:p-5 md:p-8 bg-gradient-to-br from-[#EEF5FF] via-[#F8FAFC] to-[#FFF6EE] relative">
+    <div className="min-h-screen w-full overflow-x-clip flex items-start justify-center p-3.5 sm:p-5 md:p-8 bg-gradient-to-br from-[#EEF5FF] via-[#F8FAFC] to-[#FFF6EE] relative">
       {/* Crisp Corporate Hospitality Ambient Background */}
       <div
         className="pointer-events-none absolute -top-28 -left-24 w-96 h-96 rounded-full opacity-60 blur-3xl"
@@ -78,7 +78,7 @@ export default function Login({ home }) {
         <rect width="100%" height="100%" fill="url(#loginGrid)" />
       </svg>
 
-      <div className={`w-full min-w-0 ${showDemo ? 'max-w-5xl grid md:grid-cols-12 gap-4 sm:gap-6 items-start' : 'max-w-md'} relative z-10`}>
+      <div className={`w-full min-w-0 md:my-auto ${showDemo ? 'max-w-5xl grid md:grid-cols-12 gap-4 sm:gap-6 items-start' : 'max-w-md'} relative z-10`}>
         <form onSubmit={submit} className={`${showDemo ? 'md:col-span-5' : ''} min-w-0 card !p-5 sm:!p-6 bg-white/95 backdrop-blur-md border-slate-200/80 shadow-[0_18px_48px_rgba(15,23,42,0.08)]`}>
           <div className="text-center mb-5">
             <div className="mx-auto w-14 h-14 rounded-2xl bg-gradient-to-br from-orange-500 to-orange-600 grid place-items-center text-white mb-3 shadow-md shadow-orange-500/20">

@@ -2,6 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import mysql from 'mysql2/promise';
+import bcrypt from 'bcryptjs';
 import { config } from './config.js';
 const dir = path.dirname(fileURLToPath(import.meta.url));
 
@@ -61,6 +62,27 @@ export async function migrate() {
   await ensureIndex(conn, 'waiter_calls', 'idx_wc_hotel_status_type', 'hotel_id, status, type, created_at');
   await ensureIndex(conn, 'audit_logs', 'idx_audit_action_created', 'action, created_at');
   await ensureIndex(conn, 'notifications', 'idx_notif_read_created', 'is_read, created_at');
+
+  // Ensure existing demo bar hotels also have their Bar Counter login after upgrades
+  const demoBars = [
+    { slug: 'demo-hotel', email: 'bar@demo.local', name: 'Neha (Bar)', pin: '5555' },
+    { slug: 'sahyadri-bar', email: 'bar@sahyadri-bar.local', name: 'Rohan (Bar)', pin: '6666' },
+    { slug: 'coastal-bay', email: 'bar@coastal-bay.local', name: 'Vikram (Bar)', pin: '8888' },
+  ];
+  for (const d of demoBars) {
+    const [hotels] = await conn.query('SELECT id FROM hotels WHERE slug = ? LIMIT 1', [d.slug]);
+    if (!hotels.length) continue;
+    const hotelId = hotels[0].id;
+    const [existing] = await conn.query('SELECT id FROM users WHERE email = ? LIMIT 1', [d.email]);
+    if (!existing.length) {
+      const pwHash = await bcrypt.hash('Demo@12345', 10);
+      const pinHash = await bcrypt.hash(d.pin, 10);
+      await conn.query(
+        'INSERT INTO users (hotel_id,name,email,password_hash,pin_hash,role,permissions_json,is_active) VALUES (?,?,?,?,?,?,NULL,1)',
+        [hotelId, d.name, d.email, pwHash, pinHash, 'BAR']
+      );
+    }
+  }
 
   await conn.end();
 }

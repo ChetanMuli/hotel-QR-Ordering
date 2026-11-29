@@ -162,7 +162,7 @@ function StaffLayout() {
   );
 
   return (
-    <div className="min-h-screen w-full overflow-x-hidden flex flex-col lg:flex-row bg-soft text-ink" style={{ '--brand': brandHex }}>
+    <div className="min-h-screen w-full overflow-x-clip flex flex-col lg:flex-row bg-soft text-ink" style={{ '--brand': brandHex }}>
       {/* Mobile & Tablet Top Header Bar */}
       <header className="lg:hidden sticky top-0 z-30 bg-white border-b border-slate-200 px-3.5 md:px-5 py-2.5 flex items-center justify-between gap-2 print:hidden">
         <div className="flex items-center gap-2.5 min-w-0">

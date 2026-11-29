@@ -458,10 +458,10 @@ export default function Customer() {
   const totalMenuCount = (data?.menu || []).reduce((a, c) => a + c.items.filter(i => i.is_available).length, 0);
 
   return (
-    <div className={`min-h-screen w-full overflow-x-hidden bg-[#F4F6FA] max-w-xl md:max-w-3xl lg:max-w-5xl mx-auto flex flex-col relative ${cartCount > 0 && (tab === 'menu' || tab === 'home') ? 'pb-40 md:pb-32' : 'pb-24'}`}>
+    <div className={`min-h-screen w-full overflow-x-clip bg-[#F4F6FA] max-w-xl md:max-w-3xl lg:max-w-5xl mx-auto flex flex-col relative ${cartCount > 0 && (tab === 'menu' || tab === 'home') ? 'pb-40 md:pb-32' : 'pb-24'}`}>
       {/* HOME WELCOME TAB (Refined Daylight Hospitality Light Theme + Single Explore Menu CTA) */}
       {tab === 'home' ? (
-        <div className="min-h-screen flex flex-col justify-between bg-gradient-to-br from-[#FFFBF5] via-[#F3F7FD] to-[#E9F1FC] text-ink relative overflow-hidden pb-24">
+        <div className="min-h-screen flex flex-col justify-between bg-gradient-to-br from-[#FFFBF5] via-[#F3F7FD] to-[#E9F1FC] text-ink relative overflow-x-clip pb-24">
           <div className="pointer-events-none absolute inset-x-0 top-0 h-64 bg-gradient-to-b from-orange-100/45 via-sky-50/40 to-transparent" />
           <svg className="pointer-events-none absolute right-0 top-12 w-72 h-72 text-orange-500/[0.07]" viewBox="0 0 200 200" fill="none">
             <circle cx="140" cy="60" r="85" stroke="currentColor" strokeWidth="1.5" />

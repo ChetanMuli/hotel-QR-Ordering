@@ -1,5 +1,5 @@
 // Service worker: network-first for HTML/SPA shell (safe live server updates); cache-first for static assets; never cache API calls.
-const CACHE = 'hotelqr-v2';
+const CACHE = 'hotelqr-v3';
 self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then(c => c.addAll(['/icon.svg']))); });
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => clients.claim())));
 self.addEventListener('fetch', e => {
