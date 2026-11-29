@@ -6,12 +6,19 @@ import { Field } from '../ui.jsx';
 import { IconQr, IconUtensils, IconWine } from '../Icons.jsx';
 
 const PIN_MAP = { 'demo-hotel': '1234', 'sahyadri-bar': '2222', 'royal-spice': '3333', 'coastal-bay': '4444' };
+const BAR_PIN_MAP = { 'demo-hotel': '5555', 'sahyadri-bar': '6666', 'coastal-bay': '8888' };
+const FALLBACK_HOTELS = [
+  { id: 1, name: 'Demo Hotel & Restaurant', slug: 'demo-hotel', has_bar: 1, ownerEmail: 'owner@demo.local', tables: [] },
+  { id: 2, name: 'Hotel Sahyadri & Bar', slug: 'sahyadri-bar', has_bar: 1, ownerEmail: 'owner@sahyadri.local', tables: [] },
+  { id: 3, name: 'Royal Spice Family Kitchen', slug: 'royal-spice', has_bar: 0, ownerEmail: 'owner@royalspice.local', tables: [] },
+  { id: 4, name: 'Coastal Bay Lounge & Bar', slug: 'coastal-bay', has_bar: 1, ownerEmail: 'owner@coastalbay.local', tables: [] },
+];
 
 export default function Login({ home }) {
   const [mode, setMode] = useState('email');
   const [f, setF] = useState({ email: '', password: '', slug: '', pin: '' });
   const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
-  const [demo, setDemo] = useState(null);
+  const [demo, setDemo] = useState({ hotel: FALLBACK_HOTELS[0], hotels: FALLBACK_HOTELS });
   const [selectedSlug, setSelectedSlug] = useState('demo-hotel');
   const setSession = useAuth(s => s.setSession); const nav = useNavigate();
 
@@ -37,19 +44,19 @@ export default function Login({ home }) {
     doLogin(mode === 'email' ? '/api/auth/login' : '/api/auth/pin-login', mode === 'email' ? { email: f.email, password: f.password } : { slug: f.slug, pin: f.pin });
   };
 
-  const showDemo = !!(demo && (demo.hotels?.length || demo.hotel));
-  const activeHotel = demo?.hotels?.find(h => h.slug === selectedSlug) || demo?.hotel;
+  const showDemo = true;
+  const activeHotel = demo?.hotels?.find(h => h.slug === selectedSlug) || demo?.hotel || FALLBACK_HOTELS[0];
   const suffix = selectedSlug === 'demo-hotel' ? 'demo.local' : `${selectedSlug}.local`;
   const ownerEmail = activeHotel?.ownerEmail || `owner@${suffix}`;
-  const roles = showDemo ? [
+  const roles = [
     { role: 'Hotel Owner', desc: 'Menu, Tables & QR, Areas, Staff, Reports', email: ownerEmail, password: 'Demo@12345', badge: 'OWNER' },
-    { role: 'Manager', desc: 'Floor Map by Area, Pending Bills, Void/Merge', email: `manager@${suffix}`, password: 'Demo@12345', badge: 'MANAGER' },
-    { role: 'Cashier', desc: 'Billing Counter, Cash/UPI, Split Pay, Print', email: `cashier@${suffix}`, password: 'Demo@12345', badge: 'CASHIER' },
+    { role: 'Manager', desc: 'Floor Map by Area, Pending Bills, Void/Cancel', email: `manager@${suffix}`, password: 'Demo@12345', badge: 'MANAGER' },
+    { role: 'Cashier', desc: 'Billing Counter, Cash/Card/UPI, Split Pay', email: `cashier@${suffix}`, password: 'Demo@12345', badge: 'CASHIER' },
     { role: 'Kitchen Chef', desc: 'Kitchen Food KOT Display & Out of Stock', email: `kitchen@${suffix}`, password: 'Demo@12345', badge: 'KITCHEN' },
     ...(activeHotel?.has_bar !== 0 ? [{ role: 'Bar Counter', desc: 'Separate Bar Drinks & Peg KOT Display', email: `bar@${suffix}`, password: 'Demo@12345', badge: 'BAR' }] : []),
-    { role: 'Waiter', desc: 'Table Orders, Waiter & Cash Calls', email: `waiter@${suffix}`, password: 'Demo@12345', badge: 'WAITER' },
+    { role: 'Waiter', desc: 'Table Orders, Cancel, Waiter/Card/Cash Calls', email: `waiter@${suffix}`, password: 'Demo@12345', badge: 'WAITER' },
     { role: 'Super Admin', desc: 'Create Hotels, Bar Toggle, Plans, Renewals', email: 'super@hotelqr.local', password: 'Super@12345', badge: 'SUPER' },
-  ] : [];
+  ];
 
   return (
     <div className="min-h-screen flex items-center justify-center p-4 md:p-8 bg-soft relative overflow-hidden">
@@ -81,13 +88,24 @@ export default function Login({ home }) {
             <Field label="Restaurant ID (slug)"><input className="input" placeholder="hotel-slug" value={f.slug} onChange={e => setF({ ...f, slug: e.target.value })} required /></Field>
             <Field label="PIN"><input className="input" inputMode="numeric" type="password" maxLength={6} placeholder="PIN" value={f.pin} onChange={e => setF({ ...f, pin: e.target.value })} required /></Field>
             {showDemo && (
-              <button type="button" className="btn btn-ghost w-full mb-3 text-xs" disabled={busy} onClick={() => {
-                const p = PIN_MAP[selectedSlug] || '1234';
-                setF({ ...f, slug: selectedSlug, pin: p });
-                doLogin('/api/auth/pin-login', { slug: selectedSlug, pin: p });
-              }}>
-                Quick Demo PIN Login ({selectedSlug} · {PIN_MAP[selectedSlug] || '1234'})
-              </button>
+              <div className={`grid ${activeHotel?.has_bar !== 0 ? 'grid-cols-2' : 'grid-cols-1'} gap-2 mb-3`}>
+                <button type="button" className="btn btn-ghost text-xs !px-2" disabled={busy} onClick={() => {
+                  const p = PIN_MAP[selectedSlug] || '1234';
+                  setF({ ...f, slug: selectedSlug, pin: p });
+                  doLogin('/api/auth/pin-login', { slug: selectedSlug, pin: p });
+                }}>
+                  Staff PIN ({PIN_MAP[selectedSlug] || '1234'})
+                </button>
+                {activeHotel?.has_bar !== 0 && (
+                  <button type="button" className="btn btn-ghost text-xs !px-2 text-purple-700 border-purple-200" disabled={busy} onClick={() => {
+                    const p = BAR_PIN_MAP[selectedSlug] || '5555';
+                    setF({ ...f, slug: selectedSlug, pin: p });
+                    doLogin('/api/auth/pin-login', { slug: selectedSlug, pin: p });
+                  }}>
+                    Bar PIN ({BAR_PIN_MAP[selectedSlug] || '5555'})
+                  </button>
+                )}
+              </div>
             )}
           </>}
           {err && <p className="text-red-600 text-xs font-medium bg-red-50 border border-red-200 rounded-lg px-3 py-2 mb-3">{err}</p>}

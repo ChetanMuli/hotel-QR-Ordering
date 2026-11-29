@@ -192,7 +192,9 @@ r.patch('/orders/:id/status', requirePerm('kitchen_access', 'bar_access'), valid
       if (!o) throw notFound('Order not found');
       const rank = { NEW: 0, PREPARING: 1, READY: 2, SERVED: 3 };
       const items = await q("SELECT id,status FROM order_items WHERE order_id=? AND status<>'CANCELLED' " + (station ? 'AND station=?' : ''), station ? [o.id, station] : [o.id], conn);
-      for (const i of items) if (rank[i.status] < rank[req.body.status]) await conn.query('UPDATE order_items SET status=? WHERE id=?', [req.body.status, i.id]);
+      for (const i of items) if (rank[i.status] < rank[req.body.status]) {
+        await conn.query('UPDATE order_items SET status=?, preparing_at=COALESCE(preparing_at, UTC_TIMESTAMP()) WHERE id=?', [req.body.status, i.id]);
+      }
       await refreshOrderStatus(conn, o.id);
       emit(req.user.hotelId, 'order.status_changed', { orderId: o.id, status: req.body.status, tableId: o.table_id }, o.table_id);
     });

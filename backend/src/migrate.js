@@ -36,6 +36,7 @@ export async function migrate() {
   await ensureColumn(conn, 'dining_tables', 'area', "VARCHAR(50) NOT NULL DEFAULT 'Main Hall' AFTER floor");
   await ensureColumn(conn, 'menu_items', 'is_bestseller', 'TINYINT(1) NOT NULL DEFAULT 0 AFTER is_veg');
   await ensureColumn(conn, 'menu_items', 'spice_level', 'VARCHAR(15) NULL AFTER is_bestseller');
+  await ensureColumn(conn, 'order_items', 'preparing_at', 'DATETIME NULL AFTER status');
   await ensureColumn(conn, 'users', 'permissions_json', 'TEXT NULL AFTER role');
 
   // Scaling indexes for 200+ multi-tenant hotels

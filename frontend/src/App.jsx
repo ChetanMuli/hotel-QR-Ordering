@@ -83,6 +83,8 @@ function StaffLayout() {
       beep(2);
       const msg = p.type === 'CASH'
         ? `Table ${p.tableNumber}: CASH payment requested`
+        : p.type === 'CARD'
+        ? `Table ${p.tableNumber}: CARD swipe machine requested`
         : p.type === 'UPI'
         ? `Table ${p.tableNumber}: Guest paid via UPI${p.reference ? ` (Ref: ${p.reference})` : ''} — verify`
         : p.type === 'BILL'
@@ -236,9 +238,9 @@ function StaffLayout() {
                 <button
                   key={c.id}
                   onClick={async () => { await api(`/api/staff/waiter-calls/${c.id}/resolve`, { method: 'POST' }); loadCalls(); }}
-                  className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition shadow-sm ${c.type === 'CASH' ? 'bg-emerald-600 text-white' : c.type === 'UPI' ? 'bg-blue-600 text-white' : c.type === 'BILL' ? 'bg-red-600 text-white' : 'bg-white border border-amber-300 text-ink'}`}
+                  className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition shadow-sm ${c.type === 'CASH' ? 'bg-emerald-600 text-white' : c.type === 'CARD' ? 'bg-indigo-600 text-white' : c.type === 'UPI' ? 'bg-blue-600 text-white' : c.type === 'BILL' ? 'bg-red-600 text-white' : 'bg-white border border-amber-300 text-ink'}`}
                 >
-                  T{c.tableNumber}{c.tableArea ? ` (${c.tableArea})` : ''} · {c.type === 'CASH' ? 'Cash Pay' : c.type === 'UPI' ? 'UPI Paid (Verify)' : c.type === 'BILL' ? 'Bill Req' : 'Waiter Call'} · Done
+                  T{c.tableNumber}{c.tableArea ? ` (${c.tableArea})` : ''} · {c.type === 'CASH' ? 'Cash Pay' : c.type === 'CARD' ? 'Card Machine' : c.type === 'UPI' ? 'UPI Paid (Verify)' : c.type === 'BILL' ? 'Bill Req' : 'Waiter Call'} · Done
                 </button>
               ))}
             </div>

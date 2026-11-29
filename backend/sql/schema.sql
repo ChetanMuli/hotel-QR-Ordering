@@ -112,6 +112,7 @@ CREATE TABLE IF NOT EXISTS order_items (
   unit_price DECIMAL(10,2) NOT NULL, qty INT NOT NULL, line_total DECIMAL(10,2) NOT NULL,
   notes VARCHAR(300) NULL, station VARCHAR(20) NOT NULL DEFAULT 'KITCHEN',
   status VARCHAR(12) NOT NULL DEFAULT 'NEW',
+  preparing_at DATETIME NULL,
   cancel_reason VARCHAR(255) NULL, cancelled_by INT NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   INDEX (order_id), INDEX idx_oi_hotel_status_created (hotel_id, status, created_at), INDEX idx_oi_menu_item (menu_item_id), FOREIGN KEY (order_id) REFERENCES orders(id)

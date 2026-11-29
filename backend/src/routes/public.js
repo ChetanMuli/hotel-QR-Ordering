@@ -31,7 +31,7 @@ async function summary(hotel, table) {
     : [];
   return { sessionId: snap.session.id, status: snap.session.status, locked: snap.session.status !== 'OPEN', billId: bill?.id || null, billNumber: bill?.bill_number || null, billGenerated: !!bill,
     subtotal: totals.subtotal, discount: totals.discount, serviceCharge: totals.service_charge, tax: totals.tax, tip: totals.tip, total: totals.total, paid, amountDue, upiUri, pendingUpiVerifications,
-    orders: snap.orders.map(o => ({ id: o.id, createdAt: o.created_at, source: o.source, items: o.items.map(i => ({ id: i.id, name: i.name, qty: i.qty, lineTotal: i.line_total, status: i.status, options: i.options, notes: i.notes })) })) };
+    orders: snap.orders.map(o => ({ id: o.id, createdAt: o.created_at, source: o.source, items: o.items.map(i => ({ id: i.id, name: i.name, qty: i.qty, lineTotal: i.line_total, status: i.status, preparingAt: i.preparing_at, options: i.options, notes: i.notes })) })) };
 }
 const guestCtx = async g => {
   const hotel = await one('SELECT * FROM hotels WHERE id=?', [g.hotelId]);
@@ -108,6 +108,19 @@ guestRouter.post('/pay-cash', orderLimiter, ah(async (req, res) => {
     return b;
   });
   res.json({ billId: bill.id, total: bill.total, cashRequested: true });
+}));
+guestRouter.post('/pay-card', orderLimiter, ah(async (req, res) => {
+  const { table } = await guestCtx(req.guest);
+  if (!table.current_session_id) throw bad('Nothing to bill yet');
+  const tip = Math.max(0, Math.min(5000, Number(req.body?.tip || 0))) || 0;
+  const bill = await tx(async (conn, emit) => {
+    const b = await generateBill(conn, emit, { hotelId: req.guest.hotelId, sessionId: table.current_session_id, tip });
+    const open = await one("SELECT id FROM waiter_calls WHERE table_id=? AND type='CARD' AND status='OPEN' AND created_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 20 SECOND)", [table.id], conn);
+    if (!open) await conn.query("INSERT INTO waiter_calls (hotel_id,table_id,type) VALUES (?,?,'CARD')", [req.guest.hotelId, table.id]);
+    emit(req.guest.hotelId, 'waiter.called', { tableId: table.id, tableNumber: table.number, tableArea: table.area, type: 'CARD', amount: b.total, at: Date.now() });
+    return b;
+  });
+  res.json({ billId: bill.id, total: bill.total, cardRequested: true });
 }));
 guestRouter.post('/upi-notify', orderLimiter, ah(async (req, res) => {
   const { table } = await guestCtx(req.guest);

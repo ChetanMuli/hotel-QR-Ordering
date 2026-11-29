@@ -56,8 +56,17 @@ export async function cancelOrderItem(conn, emit, { hotelId, itemId, user, reaso
   if (it.status === 'CANCELLED') throw bad('Already cancelled');
   const sess = await one('SELECT status FROM table_sessions WHERE id=?', [it.session_id], conn);
   if (sess.status !== 'OPEN') throw conflict('Bill already generated. Ask a manager to reopen the bill first.', 'ORDER_LOCKED');
-  const isManager = user && ['OWNER', 'MANAGER'].includes(user.role);
-  if (it.status !== 'NEW' && !isManager) throw forbidden('Kitchen has started this item. Only a manager can cancel it.', 'KITCHEN_STARTED');
+  const isStaffCanceller = user && ['OWNER', 'MANAGER', 'CASHIER', 'WAITER', 'SUPER_ADMIN'].includes(user.role);
+  if (byGuest || !isStaffCanceller) {
+    if (it.status === 'PREPARING') {
+      const prepAt = new Date(it.preparing_at || it.created_at).getTime();
+      if (Date.now() - prepAt > 120_000) {
+        throw forbidden('2-minute cancel timer ended. Please ask Waiter or Manager to cancel this item.', 'CANCEL_WINDOW_CLOSED');
+      }
+    } else if (it.status !== 'NEW') {
+      throw forbidden('Kitchen has prepared this item. Please ask Waiter or Manager to cancel.', 'KITCHEN_STARTED');
+    }
+  }
   if (!byGuest && it.status !== 'NEW' && !reason) throw bad('A reason is required');
   await conn.query("UPDATE order_items SET status='CANCELLED', cancel_reason=?, cancelled_by=? WHERE id=?", [reason || (byGuest ? 'Cancelled by guest' : null), user?.id || null, itemId]);
   await refreshOrderStatus(conn, it.order_id);
@@ -70,7 +79,11 @@ export async function setItemStatus(conn, emit, { hotelId, itemId, status }) {
   const it = await one('SELECT oi.*, o.table_id FROM order_items oi JOIN orders o ON o.id=oi.order_id WHERE oi.id=? AND oi.hotel_id=? FOR UPDATE', [itemId, hotelId], conn);
   if (!it) throw notFound('Item not found');
   if (it.status === 'CANCELLED') throw bad('Item is cancelled');
-  await conn.query('UPDATE order_items SET status=? WHERE id=?', [status, itemId]);
+  if (status === 'PREPARING' || status === 'READY' || status === 'SERVED') {
+    await conn.query('UPDATE order_items SET status=?, preparing_at=COALESCE(preparing_at, UTC_TIMESTAMP()) WHERE id=?', [status, itemId]);
+  } else {
+    await conn.query('UPDATE order_items SET status=? WHERE id=?', [status, itemId]);
+  }
   await refreshOrderStatus(conn, it.order_id);
   emit(hotelId, 'order.status_changed', { orderId: it.order_id, itemId, status, tableId: it.table_id }, it.table_id);
 }

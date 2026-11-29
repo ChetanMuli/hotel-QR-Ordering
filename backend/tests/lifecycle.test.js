@@ -68,15 +68,21 @@ test('options priced on server; out-of-stock blocked', async () => {
   await call('POST', `/api/staff/menu-items/${pt.id}/availability`, { token: T.kitchen, body: { available: true } });
 });
 
-test('kitchen sees order with table number and can update status', async () => {
+test('kitchen sees order with table number and 2-min preparing cancel timer works', async () => {
   const orders = (await call('GET', '/api/staff/kitchen/orders', { token: T.kitchen })).body;
   const o = orders.find(x => x.tableNumber === '1'); assert.ok(o);
-  assert.equal((await call('PATCH', `/api/staff/order-items/${o.items[0].id}/status`, { token: T.kitchen, body: { status: 'PREPARING' } })).status, 200);
+  const itemId = o.items[0].id;
+  assert.equal((await call('PATCH', `/api/staff/order-items/${itemId}/status`, { token: T.kitchen, body: { status: 'PREPARING' } })).status, 200);
   const sess = (await call('GET', '/api/guest/session', { token: T.g1 })).body.session;
-  assert.ok(sess.orders.flatMap(x => x.items).some(i => i.status === 'PREPARING'));
-  // guest cannot cancel after kitchen started
-  const cancel = await call('POST', `/api/guest/order-items/${o.items[0].id}/cancel`, { token: T.g1 });
+  const prepItem = sess.orders.flatMap(x => x.items).find(i => i.id === itemId);
+  assert.equal(prepItem.status, 'PREPARING');
+  assert.ok(prepItem.preparingAt);
+
+  // Simulate >2 minutes in PREPARING: guest cannot cancel, but Waiter/Manager can
+  await q('UPDATE order_items SET preparing_at=DATE_SUB(UTC_TIMESTAMP(), INTERVAL 3 MINUTE) WHERE id=?', [itemId]);
+  const cancel = await call('POST', `/api/guest/order-items/${itemId}/cancel`, { token: T.g1 });
   assert.equal(cancel.status, 403);
+  assert.equal(cancel.body.code, 'CANCEL_WINDOW_CLOSED');
 });
 
 test('request bill locks ordering; discount limit enforced; reopen needs manager', async () => {
@@ -314,4 +320,12 @@ test('separate bar login & kitchen vs bar station isolation', async () => {
   const mixedBarItem = barOrders.flatMap(o => o.items).find(i => i.station === 'BAR');
   assert.equal((await call('PATCH', `/api/staff/order-items/${mixedKitchenItem.id}/status`, { token: barToken, body: { status: 'PREPARING' } })).status, 403);
   assert.equal((await call('PATCH', `/api/staff/order-items/${mixedBarItem.id}/status`, { token: barToken, body: { status: 'PREPARING' } })).status, 200);
+
+  // Guest can request Card machine at table & waiter can cancel PREPARING item after 2-min window
+  await q('UPDATE order_items SET preparing_at=DATE_SUB(UTC_TIMESTAMP(), INTERVAL 3 MINUTE) WHERE id=?', [mixedBarItem.id]);
+  const waiterToken = await login('waiter@demo.local');
+  assert.equal((await call('POST', `/api/staff/order-items/${mixedBarItem.id}/cancel`, { token: waiterToken, body: { reason: 'Guest changed mind' } })).status, 200);
+  const cardReq = await call('POST', '/api/guest/pay-card', { token: s.guestToken, body: { tip: 20 } });
+  assert.equal(cardReq.status, 200);
+  assert.equal(cardReq.body.cardRequested, true);
 });

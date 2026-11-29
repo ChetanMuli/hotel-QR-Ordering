@@ -7,9 +7,9 @@ import { Modal, VegDot } from '../ui.jsx';
 import { IconUtensils, IconWine, IconSearch, IconBag, IconBell, IconCard, IconReceipt, IconSparkles, IconPrint } from '../Icons.jsx';
 
 const L = {
-  en: { search: 'Search item…', all: 'All', veg: 'Veg', nonveg: 'Non-veg', bar: 'Bar & Drinks', best: 'Bestsellers', add: 'Add', home: 'Home', menu: 'Menu', orders: 'Orders', cart: 'Cart', bill: 'Pay Bill', due: 'Amount Due', viewBill: 'View Bill', payNow: 'Pay Online', payCash: 'Pay Cash', cashDone: 'Cash payment requested! Staff will collect at your table or counter.', place: 'Place Order', empty: 'Your cart is empty', requestBill: 'Request Bill', callWaiter: 'Call Waiter', subtotal: 'Subtotal', discount: 'Discount', tax: 'Tax', service: 'Service charge', tip: 'Tip', total: 'Total', paid: 'Paid', balance: 'Balance Due', soldOut: 'Out of stock', thanks: 'Thank you!', rate: 'Rate your experience', locked: 'Bill generated. New orders are locked — please ask staff to reopen the bill to add more.', received: 'Received', preparing: 'Preparing', ready: 'Ready', served: 'Served', note: 'Special instructions (less spicy, no onion…)', cancelled: 'Cancelled', table: 'Table', noOrders: 'No Orders Placed Yet', noBill: 'No Bill Generated Yet', downloadBill: 'Download bill (PDF)', whatsapp: 'Share on WhatsApp', submit: 'Submit', viewCart: 'View Cart', items: 'items', customizable: 'Half / Full & Add-ons', startOrdering: 'Start Ordering', orderNow: 'Order Now' },
-  mr: { search: 'पदार्थ शोधा…', all: 'सर्व', veg: 'शाकाहारी', nonveg: 'मांसाहारी', bar: 'बार व पेये', best: 'बेस्टसेलर', add: 'जोडा', home: 'होम', menu: 'मेनू', orders: 'ऑर्डर्स', cart: 'कार्ट', bill: 'बिल भरा', due: 'देय रक्कम', viewBill: 'बिल पहा', payNow: 'ऑनलाईन भरा', payCash: 'रोख (Cash)', cashDone: 'रोख पेमेंटची विनंती पाठवली! स्टाफ लवकरच येईल.', place: 'ऑर्डर द्या', empty: 'कार्ट रिकामे आहे', requestBill: 'बिल मागवा', callWaiter: 'वेटरला बोलवा', subtotal: 'उपबेरीज', discount: 'सूट', tax: 'कर', service: 'सेवा शुल्क', tip: 'टिप', total: 'एकूण', paid: 'भरले', balance: 'बाकी रक्कम', soldOut: 'संपले', thanks: 'धन्यवाद!', rate: 'आपला अनुभव सांगा', locked: 'बिल तयार झाले आहे. आणखी ऑर्डर देण्यासाठी स्टाफला बिल पुन्हा उघडायला सांगा.', received: 'मिळाले', preparing: 'तयार होत आहे', ready: 'तयार', served: 'वाढले', note: 'विशेष सूचना (कमी तिखट, इ.)', cancelled: 'रद्द', table: 'टेबल', noOrders: 'अजून ऑर्डर नाही', noBill: 'अजून बिल तयार नाही', downloadBill: 'बिल डाउनलोड (PDF)', whatsapp: 'WhatsApp वर पाठवा', submit: 'पाठवा', viewCart: 'कार्ट पहा', items: 'वस्तू', customizable: 'हाफ / फुल व पर्याय', startOrdering: 'ऑर्डर सुरू करा', orderNow: 'ऑर्डर करा' },
-  hi: { search: 'व्यंजन खोजें…', all: 'सभी', veg: 'शाकाहारी', nonveg: 'मांसाहारी', bar: 'बार और पेय', best: 'बेस्टसेलर', add: 'जोड़ें', home: 'होम', menu: 'मेन्यू', orders: 'ऑर्डर', cart: 'कार्ट', bill: 'बिल भरें', due: 'देय राशि', viewBill: 'बिल देखें', payNow: 'ऑनलाइन भुगतान', payCash: 'नकद (Cash)', cashDone: 'कैश भुगतान का अनुरोध भेजा गया! स्टाफ जल्द आएगा।', place: 'ऑर्डर दें', empty: 'कार्ट खाली है', requestBill: 'बिल मंगाएं', callWaiter: 'वेटर बुलाएं', subtotal: 'उप-योग', discount: 'छूट', tax: 'कर', service: 'सेवा शुल्क', tip: 'टिप', total: 'कुल', paid: 'भुगतान', balance: 'बाकी राशि', soldOut: 'समाप्त', thanks: 'धन्यवाद!', rate: 'अपना अनुभव बताएं', locked: 'बिल बन चुका है। और ऑर्डर के लिए स्टाफ से बिल दोबारा खुलवाएं।', received: 'प्राप्त', preparing: 'बन रहा है', ready: 'तैयार', served: 'परोसा गया', note: 'विशेष निर्देश (कम तीखा, आदि)', cancelled: 'रद्द', table: 'टेबल', noOrders: 'अभी कोई ऑर्डर नहीं', noBill: 'अभी कोई बिल नहीं बना है', downloadBill: 'बिल डाउनलोड (PDF)', whatsapp: 'WhatsApp पर भेजें', submit: 'भेजें', viewCart: 'कार्ट देखें', items: 'आइटम', customizable: 'हाफ / फुल और विकल्प', startOrdering: 'ऑर्डर शुरू करें', orderNow: 'ऑर्डर करें' },
+  en: { search: 'Search item…', all: 'All', veg: 'Veg', nonveg: 'Non-veg', bar: 'Bar & Drinks', best: 'Bestsellers', add: 'Add', home: 'Home', menu: 'Menu', orders: 'Orders', cart: 'Cart', bill: 'Pay Bill', due: 'Amount Due', viewBill: 'View Bill', payNow: 'Pay Online', payCash: 'Pay Cash', payCard: 'Pay by Card', cashDone: 'Cash payment requested! Staff will collect at your table or counter.', cardDone: 'Card payment requested! Waiter will bring the swipe machine to your table.', place: 'Place Order', empty: 'Your cart is empty', requestBill: 'Request Bill', callWaiter: 'Call Waiter', subtotal: 'Subtotal', discount: 'Discount', tax: 'Tax', service: 'Service charge', tip: 'Tip', total: 'Total', paid: 'Paid', balance: 'Balance Due', soldOut: 'Out of stock', thanks: 'Thank you!', rate: 'Rate your experience', locked: 'Bill generated. New orders are locked — please ask staff to reopen the bill to add more.', received: 'Received', preparing: 'Preparing', ready: 'Ready', served: 'Served', note: 'Special instructions (less spicy, no onion…)', cancelled: 'Cancelled', table: 'Table', noOrders: 'No Orders Placed Yet', noBill: 'No Bill Generated Yet', downloadBill: 'Download bill (PDF)', whatsapp: 'Share on WhatsApp', submit: 'Submit', viewCart: 'View Cart', items: 'items', customizable: 'Half / Full & Add-ons', startOrdering: 'Start Ordering', orderNow: 'Order Now' },
+  mr: { search: 'पदार्थ शोधा…', all: 'सर्व', veg: 'शाकाहारी', nonveg: 'मांसाहारी', bar: 'बार व पेये', best: 'बेस्टसेलर', add: 'जोडा', home: 'होम', menu: 'मेनू', orders: 'ऑर्डर्स', cart: 'कार्ट', bill: 'बिल भरा', due: 'देय रक्कम', viewBill: 'बिल पहा', payNow: 'ऑनलाईन भरा', payCash: 'रोख (Cash)', payCard: 'कार्ड (Card)', cashDone: 'रोख पेमेंटची विनंती पाठवली! स्टाफ लवकरच येईल.', cardDone: 'कार्ड पेमेंटची विनंती पाठवली! वेटर स्वाईप मशीन घेऊन येईल.', place: 'ऑर्डर द्या', empty: 'कार्ट रिकामे आहे', requestBill: 'बिल मागवा', callWaiter: 'वेटरला बोलवा', subtotal: 'उपबेरीज', discount: 'सूट', tax: 'कर', service: 'सेवा शुल्क', tip: 'टिप', total: 'एकूण', paid: 'भरले', balance: 'बाकी रक्कम', soldOut: 'संपले', thanks: 'धन्यवाद!', rate: 'आपला अनुभव सांगा', locked: 'बिल तयार झाले आहे. आणखी ऑर्डर देण्यासाठी स्टाफला बिल पुन्हा उघडायला सांगा.', received: 'मिळाले', preparing: 'तयार होत आहे', ready: 'तयार', served: 'वाढले', note: 'विशेष सूचना (कमी तिखट, इ.)', cancelled: 'रद्द', table: 'टेबल', noOrders: 'अजून ऑर्डर नाही', noBill: 'अजून बिल तयार नाही', downloadBill: 'बिल डाउनलोड (PDF)', whatsapp: 'WhatsApp वर पाठवा', submit: 'पाठवा', viewCart: 'कार्ट पहा', items: 'वस्तू', customizable: 'हाफ / फुल व पर्याय', startOrdering: 'ऑर्डर सुरू करा', orderNow: 'ऑर्डर करा' },
+  hi: { search: 'व्यंजन खोजें…', all: 'सभी', veg: 'शाकाहारी', nonveg: 'मांसाहारी', bar: 'बार और पेय', best: 'बेस्टसेलर', add: 'जोड़ें', home: 'होम', menu: 'मेन्यू', orders: 'ऑर्डर', cart: 'कार्ट', bill: 'बिल भरें', due: 'देय राशि', viewBill: 'बिल देखें', payNow: 'ऑनलाइन भुगतान', payCash: 'नकद (Cash)', payCard: 'कार्ड (Card)', cashDone: 'कैश भुगतान का अनुरोध भेजा गया! स्टाफ जल्द आएगा।', cardDone: 'कार्ड भुगतान का अनुरोध भेजा गया! वेटर स्वाइप मशीन लेकर आएगा।', place: 'ऑर्डर दें', empty: 'कार्ट खाली है', requestBill: 'बिल मंगाएं', callWaiter: 'वेटर बुलाएं', subtotal: 'उप-योग', discount: 'छूट', tax: 'कर', service: 'सेवा शुल्क', tip: 'टिप', total: 'कुल', paid: 'भुगतान', balance: 'बाकी राशि', soldOut: 'समाप्त', thanks: 'धन्यवाद!', rate: 'अपना अनुभव बताएं', locked: 'बिल बन चुका है। और ऑर्डर के लिए स्टाफ से बिल दोबारा खुलवाएं।', received: 'प्राप्त', preparing: 'बन रहा है', ready: 'तैयार', served: 'परोसा गया', note: 'विशेष निर्देश (कम तीखा, आदि)', cancelled: 'रद्द', table: 'टेबल', noOrders: 'अभी कोई ऑर्डर नहीं', noBill: 'अभी कोई बिल नहीं बना है', downloadBill: 'बिल डाउनलोड (PDF)', whatsapp: 'WhatsApp पर भेजें', submit: 'भेजें', viewCart: 'कार्ट देखें', items: 'आइटम', customizable: 'हाफ / फुल और विकल्प', startOrdering: 'ऑर्डर शुरू करें', orderNow: 'ऑर्डर करें' },
 };
 
 const STEPS = ['NEW', 'PREPARING', 'READY', 'SERVED'];
@@ -55,6 +55,8 @@ export default function Customer() {
   const [cart, setCart] = useState(Array.isArray(initial.cart) ? initial.cart : []);
   const [orderNotes, setOrderNotes] = useState(initial.orderNotes || '');
   const [cashRequested, setCashRequested] = useState(!!initial.cashRequested);
+  const [cardRequested, setCardRequested] = useState(!!initial.cardRequested);
+  const [nowTs, setNowTs] = useState(Date.now());
   const [tip, setTip] = useState(Number(initial.tip || 0));
   const [splitBy, setSplitBy] = useState(1);
 
@@ -93,9 +95,15 @@ export default function Customer() {
   // Persist cart & guest tab state across reloads until bill is closed
   useEffect(() => {
     try {
-      localStorage.setItem(storageKey, JSON.stringify({ tab, cart, orderNotes, cashRequested, tip }));
+      localStorage.setItem(storageKey, JSON.stringify({ tab, cart, orderNotes, cashRequested, cardRequested, tip }));
     } catch { /* ignore storage quota */ }
-  }, [storageKey, tab, cart, orderNotes, cashRequested, tip]);
+  }, [storageKey, tab, cart, orderNotes, cashRequested, cardRequested, tip]);
+
+  useEffect(() => {
+    if (tab !== 'orders') return;
+    const id = setInterval(() => setNowTs(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [tab]);
 
   const load = useCallback(async (isRetry = false) => {
     try {
@@ -115,6 +123,7 @@ export default function Customer() {
         setCart([]);
         setOrderNotes('');
         setCashRequested(false);
+        setCardRequested(false);
         setUpiNotified(false);
         setTip(0);
         localStorage.removeItem(storageKey);
@@ -285,6 +294,16 @@ export default function Customer() {
     } catch (e) { flash(errMsg(e)); } finally { setBusy(false); }
   };
 
+  const requestCardPay = async () => {
+    setBusy(true);
+    try {
+      await api('/api/guest/pay-card', { method: 'POST', token: gt, body: { tip } });
+      setCardRequested(true);
+      flash(t.cardDone);
+      await load();
+    } catch (e) { flash(errMsg(e)); } finally { setBusy(false); }
+  };
+
   const notifyUpiPaid = async () => {
     setBusy(true);
     try {
@@ -436,49 +455,66 @@ export default function Customer() {
 
   return (
     <div className={`min-h-screen bg-[#F4F6FA] max-w-xl md:max-w-3xl lg:max-w-5xl mx-auto flex flex-col relative ${cartCount > 0 && (tab === 'menu' || tab === 'home') ? 'pb-44 md:pb-32' : 'pb-24'}`}>
-      {/* HOME WELCOME TAB (Hospitality Hero + Quick Category Launch + Table Services) */}
+      {/* HOME WELCOME TAB (Clean Hospitality Backdrop + Single Explore Menu CTA) */}
       {tab === 'home' ? (
-        <div className="min-h-screen flex flex-col justify-between bg-[#EFF3F8] pb-28">
-          <div className="px-3.5 md:px-6 pt-3.5 md:pt-5 space-y-4">
-            {/* Top Status & Language Bar */}
-            <div className="flex items-center justify-between gap-2">
-              <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white border border-slate-200/80 shadow-sm text-xs font-semibold text-ink">
-                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                <span>{t.table} {data.table.number}</span>
-                {data.table.floor && <span className="text-slate-400 font-medium">· {data.table.floor}</span>}
-              </div>
-              {data.hotel.multiLanguage && (
-                <select
-                  className="text-xs border border-slate-200 rounded-full px-3 py-1.5 bg-white text-ink font-semibold shadow-sm"
-                  value={lang}
-                  onChange={e => { setLang(e.target.value); localStorage.setItem('lang', e.target.value); }}
-                >
-                  <option value="en">EN</option>
-                  <option value="mr">मराठी</option>
-                  <option value="hi">हिन्दी</option>
-                </select>
-              )}
-            </div>
+        <div className="min-h-screen flex flex-col justify-between bg-gradient-to-br from-[#0F172A] via-[#162033] to-[#0B1120] text-white relative overflow-hidden pb-28">
+          {/* Subtle Architectural Backdrop Glow & Rings */}
+          <div
+            className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 w-[460px] h-[460px] rounded-full opacity-25 blur-3xl"
+            style={{ background: 'radial-gradient(circle, var(--brand) 0%, transparent 70%)' }}
+          />
+          <svg className="pointer-events-none absolute inset-0 w-full h-full opacity-[0.045]" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <pattern id="homeGrid" width="36" height="36" patternUnits="userSpaceOnUse">
+                <path d="M 36 0 L 0 0 0 36" fill="none" stroke="white" strokeWidth="0.8" />
+              </pattern>
+            </defs>
+            <rect width="100%" height="100%" fill="url(#homeGrid)" />
+          </svg>
 
-            {/* Restaurant Welcome Card */}
-            <div className="rounded-3xl bg-white border border-slate-200/80 shadow-[0_10px_30px_rgba(15,23,42,0.06)] overflow-hidden">
-              <div className="h-2 bg-gradient-to-r from-brand via-orange-400 to-amber-400" />
-              <div className="p-5 md:p-6 space-y-4">
-                <div className="flex items-center gap-3.5">
-                  {data.hotel.logoUrl ? (
-                    <img src={data.hotel.logoUrl} alt="" className="w-16 h-16 rounded-2xl object-cover border border-slate-200 shadow-sm bg-white shrink-0" />
-                  ) : (
-                    <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-brand to-orange-600 text-white grid place-items-center shadow-md shrink-0">
-                      <IconUtensils className="w-8 h-8 text-white" />
-                    </div>
-                  )}
-                  <div className="min-w-0 flex-1">
-                    <div className="text-[11px] font-bold uppercase tracking-wider text-brand">Welcome to Your Table</div>
-                    <h1 className="font-heading text-xl md:text-2xl font-bold text-ink leading-tight truncate">{data.hotel.name}</h1>
-                    <p className="text-xs text-slate-500 truncate mt-0.5">
-                      {[data.hotel.address, data.table.area].filter(Boolean).join(' · ')}
-                    </p>
+          {/* Top Table Status & Language Selector */}
+          <div className="relative z-10 px-4 md:px-6 pt-4 flex items-center justify-between gap-2">
+            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/10 border border-white/15 backdrop-blur-md text-xs font-semibold text-white">
+              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+              <span>{t.table} {data.table.number}</span>
+              {data.table.floor && <span className="text-slate-300 font-normal">· {data.table.floor}</span>}
+            </div>
+            {data.hotel.multiLanguage && (
+              <select
+                className="text-xs border border-white/20 rounded-full px-3 py-1.5 bg-white/10 text-white backdrop-blur-md font-semibold [&>option]:text-ink"
+                value={lang}
+                onChange={e => { setLang(e.target.value); localStorage.setItem('lang', e.target.value); }}
+              >
+                <option value="en">EN</option>
+                <option value="mr">मराठी</option>
+                <option value="hi">हिन्दी</option>
+              </select>
+            )}
+          </div>
+
+          {/* Centered Hospitality Welcome Card (ONLY Explore Menu Button) */}
+          <div className="relative z-10 px-4 md:px-6 my-auto py-8">
+            <div className="max-w-md mx-auto rounded-[28px] bg-white text-ink border border-white/80 shadow-[0_24px_64px_rgba(2,6,23,0.45)] overflow-hidden">
+              <div className="h-1.5 bg-gradient-to-r from-brand via-orange-400 to-amber-400" />
+              <div className="p-7 md:p-9 text-center space-y-5">
+                {data.hotel.logoUrl ? (
+                  <img src={data.hotel.logoUrl} alt="" className="w-20 h-20 rounded-2xl object-cover mx-auto border border-slate-200 shadow-md bg-white" />
+                ) : (
+                  <div className="w-20 h-20 rounded-2xl mx-auto bg-gradient-to-br from-brand to-orange-600 text-white grid place-items-center shadow-lg shadow-orange-500/25">
+                    <IconUtensils className="w-9 h-9 text-white" />
                   </div>
+                )}
+
+                <div className="space-y-1.5">
+                  <div className="text-[11px] font-bold uppercase tracking-[0.2em] text-brand">Welcome to</div>
+                  <h1 className="font-heading text-2xl md:text-[26px] font-bold text-ink leading-tight">{data.hotel.name}</h1>
+                  {data.hotel.address && <p className="text-xs text-slate-500">{data.hotel.address}</p>}
+                </div>
+
+                <div className="inline-flex flex-wrap items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-full bg-slate-100 border border-slate-200/80 text-xs font-semibold text-slate-700">
+                  <span>{t.table} {data.table.number}</span>
+                  {data.table.floor && <span>· {data.table.floor}</span>}
+                  {data.table.area && <span>· {data.table.area}</span>}
                 </div>
 
                 {!data.orderingEnabled && data.orderingMessage && (
@@ -487,140 +523,21 @@ export default function Customer() {
                   </div>
                 )}
 
-                <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 pt-0.5">
-                  <button
-                    type="button"
-                    onClick={() => { setCat(null); setVf('all'); setTab('menu'); }}
-                    className="sm:col-span-7 btn btn-primary !py-3.5 !rounded-2xl shadow-md shadow-orange-500/20 text-sm"
-                  >
-                    <IconUtensils className="w-4 h-4" />
-                    <span>Explore Full Menu ({totalMenuCount}) →</span>
-                  </button>
-                  <div className="sm:col-span-5 grid grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => act('/api/guest/call-waiter', 'Waiter notified ✓')}
-                      className="btn btn-ghost !rounded-2xl text-xs !px-2"
-                    >
-                      <IconBell className="w-4 h-4 text-slate-600" />
-                      <span>{t.callWaiter}</span>
-                    </button>
-                    {sess && sess.amountDue > 0 ? (
-                      <button
-                        type="button"
-                        onClick={() => setTab('bill')}
-                        className="btn !rounded-2xl text-xs !px-2 bg-emerald-50 border border-emerald-200 text-emerald-800 hover:bg-emerald-100"
-                      >
-                        <IconReceipt className="w-4 h-4" />
-                        <span>{money(sess.amountDue)}</span>
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => setTab('orders')}
-                        className="btn btn-ghost !rounded-2xl text-xs !px-2"
-                      >
-                        <IconReceipt className="w-4 h-4 text-slate-600" />
-                        <span>{t.orders}{orderCount ? ` (${orderCount})` : ''}</span>
-                      </button>
-                    )}
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Active Session Quick Banner (only when orders exist) */}
-            {sess && (orderCount > 0 || sess.amountDue > 0) && (
-              <div className="rounded-2xl bg-slate-900 text-white p-3.5 flex items-center justify-between gap-3 shadow-sm">
-                <div className="min-w-0">
-                  <div className="text-xs font-semibold text-orange-300">Active Table Session</div>
-                  <div className="text-sm font-bold truncate">
-                    {orderCount} {t.items} ordered · Running Bill {money(sess.amountDue)}
-                  </div>
-                </div>
-                <div className="flex gap-1.5 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => setTab('orders')}
-                    className="px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-xs font-semibold"
-                  >
-                    Track
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setTab('bill')}
-                    className="px-3 py-1.5 rounded-xl bg-brand text-white text-xs font-semibold"
-                  >
-                    Pay Bill
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {/* Quick Taste Shortcuts */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-              {[
-                { key: 'veg', label: t.veg, sub: 'Pure Veg Picks', dot: <VegDot veg={true} /> },
-                { key: 'nonveg', label: t.nonveg, sub: 'Meat & Seafood', dot: <VegDot veg={false} /> },
-                { key: 'best', label: t.best, sub: 'Top Rated', dot: <IconSparkles className="w-4 h-4 text-amber-500" /> },
-                ...(data.hotel.hasBar ? [{ key: 'bar', label: t.bar, sub: '30/60/90/180 ml', dot: <IconWine className="w-4 h-4 text-purple-600" /> }] : []),
-              ].map(sc => (
-                <button
-                  key={sc.key}
-                  type="button"
-                  onClick={() => { setCat(null); setVf(sc.key); setTab('menu'); }}
-                  className="rounded-2xl bg-white hover:bg-orange-50/50 border border-slate-200/80 hover:border-brand/40 p-3 text-left transition flex items-center gap-2.5 shadow-sm"
-                >
-                  <span className="w-8 h-8 rounded-xl bg-slate-50 border border-slate-200/70 grid place-items-center shrink-0">
-                    {sc.dot}
-                  </span>
-                  <div className="min-w-0">
-                    <div className="text-xs font-bold text-ink truncate">{sc.label}</div>
-                    <div className="text-[10px] text-slate-400 truncate">{sc.sub}</div>
-                  </div>
-                </button>
-              ))}
-            </div>
-
-            {/* Browse by Category Grid */}
-            <div className="space-y-2.5">
-              <div className="flex items-center justify-between px-0.5">
-                <h2 className="font-heading font-bold text-sm text-ink">Browse Categories</h2>
                 <button
                   type="button"
                   onClick={() => { setCat(null); setVf('all'); setTab('menu'); }}
-                  className="text-xs font-semibold text-brand hover:underline"
+                  className="btn btn-primary w-full !py-4 !rounded-2xl shadow-lg shadow-orange-500/25 text-base font-heading font-semibold"
                 >
-                  View All →
+                  <IconUtensils className="w-4 h-4" />
+                  <span>Explore Menu ({totalMenuCount}) →</span>
                 </button>
-              </div>
-              <div className="grid grid-cols-2 md:grid-cols-3 gap-2.5">
-                {visibleCats.map(c => {
-                  const availCount = c.items.filter(i => i.is_available).length;
-                  return (
-                    <button
-                      key={c.id}
-                      type="button"
-                      onClick={() => { setVf('all'); setCat(c.id); setTab('menu'); }}
-                      className="rounded-2xl bg-white hover:border-brand/50 border border-slate-200/80 p-3.5 text-left transition shadow-sm flex items-center gap-3 group"
-                    >
-                      <span className={`w-10 h-10 rounded-xl grid place-items-center shrink-0 border ${c.station === 'BAR' ? 'bg-purple-50 border-purple-100 text-purple-600' : 'bg-orange-50 border-orange-100 text-brand'}`}>
-                        <CatIcon cat={c} className="w-5 h-5" />
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <div className="text-xs font-bold text-ink group-hover:text-brand truncate">{name(c)}</div>
-                        <div className="text-[11px] text-slate-500">{availCount} {c.station === 'BAR' ? 'drinks' : 'dishes'}</div>
-                      </div>
-                    </button>
-                  );
-                })}
               </div>
             </div>
           </div>
 
-          <div className="relative z-10 pt-6 text-[11px] text-slate-500 flex items-center justify-center gap-1.5">
-            <img src="/kairoedge-logo.jpg" alt="" className="w-4 h-4 rounded-full object-cover border border-slate-300" />
-            <span>Powered by <b className="text-slate-700">KairoEdge Technologies Pvt Ltd</b></span>
+          <div className="relative z-10 text-[11px] text-slate-300/80 flex items-center justify-center gap-1.5 pb-2">
+            <img src="/kairoedge-logo.jpg" alt="" className="w-4 h-4 rounded-full object-cover border border-white/25" />
+            <span>Powered by <b className="text-white">KairoEdge Technologies Pvt Ltd</b></span>
           </div>
         </div>
       ) : (
@@ -1028,6 +945,29 @@ export default function Customer() {
                       </button>
                     </div>
 
+                    {/* Add More Items CTA Banner (always accessible when session is open, or notify waiter when locked) */}
+                    {!sess.locked && data.orderingEnabled ? (
+                      <div className="rounded-2xl bg-gradient-to-r from-orange-50 to-amber-50/70 border border-orange-200/80 p-3 flex items-center justify-between gap-3">
+                        <div className="min-w-0">
+                          <div className="text-xs font-bold text-ink">Want to add more dishes or drinks?</div>
+                          <div className="text-[11px] text-slate-600">Orders add straight to this table&apos;s running bill.</div>
+                        </div>
+                        <button type="button" onClick={() => setTab('menu')} className="btn btn-primary !min-h-[36px] !py-1.5 !px-3.5 text-xs shrink-0">
+                          + Add More
+                        </button>
+                      </div>
+                    ) : sess.locked ? (
+                      <div className="rounded-2xl bg-amber-50 border border-amber-200 p-3 flex items-center justify-between gap-3">
+                        <div className="min-w-0">
+                          <div className="text-xs font-bold text-amber-900">Bill Generated · Want to add more items?</div>
+                          <div className="text-[11px] text-amber-800">Notify waiter to reopen the bill for additional items.</div>
+                        </div>
+                        <button type="button" onClick={() => act('/api/guest/call-waiter', 'Waiter notified to reopen bill ✓')} className="btn btn-ghost !min-h-[34px] !py-1 !px-3 text-xs bg-white shrink-0">
+                          Ask Waiter
+                        </button>
+                      </div>
+                    ) : null}
+
                     {/* Top Mini Summary Strip */}
                     <div className="grid grid-cols-3 gap-2">
                       <div className="card !p-2.5 text-center">
@@ -1069,6 +1009,10 @@ export default function Customer() {
                           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                             {liveItems.map(i => {
                               const stepIdx = STEPS.indexOf(i.status);
+                              const prepAtMs = i.status === 'PREPARING' ? new Date(i.preparingAt || i.createdAt).getTime() : 0;
+                              const prepSecsLeft = i.status === 'PREPARING' ? Math.max(0, 120 - Math.floor((nowTs - prepAtMs) / 1000)) : 0;
+                              const mm = String(Math.floor(prepSecsLeft / 60));
+                              const ss = String(prepSecsLeft % 60).padStart(2, '0');
                               return (
                                 <div key={i.id} className="card !p-4 space-y-2.5">
                                   <div className="flex items-start justify-between gap-2 text-sm">
@@ -1084,8 +1028,18 @@ export default function Customer() {
                                     </div>
                                     <div className="flex flex-col items-end gap-1.5 shrink-0">
                                       <span className={`text-[11px] px-2.5 py-0.5 rounded-full border font-semibold ${STATUS_CLR[i.status]}`}>{t[STATUS[i.status]]}</span>
-                                      {i.status === 'NEW' && !sess.locked && (
+                                      {!sess.locked && i.status === 'NEW' && (
                                         <button className="text-red-600 text-[11px] font-semibold px-2.5 py-0.5 rounded-lg bg-red-50 hover:bg-red-100" onClick={() => act(`/api/guest/order-items/${i.id}/cancel`, 'Item cancelled')}>Cancel</button>
+                                      )}
+                                      {!sess.locked && i.status === 'PREPARING' && prepSecsLeft > 0 && (
+                                        <button className="text-red-600 text-[11px] font-semibold px-2.5 py-0.5 rounded-lg bg-red-50 border border-red-200 hover:bg-red-100 tabular-nums" onClick={() => act(`/api/guest/order-items/${i.id}/cancel`, 'Item cancelled')}>
+                                          Cancel ({mm}:{ss})
+                                        </button>
+                                      )}
+                                      {!sess.locked && i.status === 'PREPARING' && prepSecsLeft === 0 && (
+                                        <span className="text-[10px] font-medium text-slate-500 bg-slate-100 px-2 py-0.5 rounded-md">
+                                          2m locked · Ask Waiter
+                                        </span>
                                       )}
                                     </div>
                                   </div>
@@ -1255,13 +1209,24 @@ export default function Customer() {
                           {sess.billNumber ? ` · #${sess.billNumber}` : ''}
                         </div>
                       </div>
-                      <button
-                        type="button"
-                        className="text-[11px] bg-white/10 hover:bg-white/20 text-white px-2.5 py-1 rounded-lg font-medium shrink-0"
-                        onClick={() => setTab('orders')}
-                      >
-                        Orders →
-                      </button>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {!sess.locked && data.orderingEnabled && (
+                          <button
+                            type="button"
+                            className="text-[11px] bg-brand hover:brightness-105 text-white px-2.5 py-1 rounded-lg font-semibold"
+                            onClick={() => setTab('menu')}
+                          >
+                            + Add Items
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          className="text-[11px] bg-white/10 hover:bg-white/20 text-white px-2.5 py-1 rounded-lg font-medium"
+                          onClick={() => setTab('orders')}
+                        >
+                          Orders →
+                        </button>
+                      </div>
                     </div>
 
                     {/* Receipt Items Table */}
@@ -1354,6 +1319,11 @@ export default function Customer() {
                       ✓ {t.cashDone}
                     </div>
                   )}
+                  {cardRequested && (
+                    <div className="rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-900 p-3 text-sm font-medium">
+                      ✓ {t.cardDone}
+                    </div>
+                  )}
                   {(upiNotified || (sess.pendingUpiVerifications?.length > 0)) && (
                     <div className="rounded-xl bg-blue-50 border border-blue-200 text-blue-900 p-3 text-xs space-y-1">
                       <div className="font-semibold text-sm flex items-center gap-1.5">
@@ -1435,11 +1405,18 @@ export default function Customer() {
                   )}
 
                   <div className="card space-y-2">
-                    <div className="text-xs font-semibold text-slate-500 uppercase tracking-wide">Other Payment Options</div>
+                    <div className="text-xs font-semibold text-slate-500 uppercase tracking-wide">Cash, Card &amp; Other Payment Options</div>
                     <div className="grid grid-cols-2 gap-2">
+                      <button className="btn btn-primary" disabled={busy} onClick={requestCashPay}>
+                        {t.payCash}
+                      </button>
+                      <button className="btn bg-indigo-600 hover:bg-indigo-700 text-white" disabled={busy} onClick={requestCardPay}>
+                        <IconCard className="w-4 h-4" />
+                        <span>{t.payCard}</span>
+                      </button>
                       {data.onlinePayments && (
                         <button
-                          className="btn btn-green col-span-1"
+                          className="btn btn-green col-span-2"
                           disabled={busy}
                           onClick={async () => {
                             if (!sess.billGenerated) {
@@ -1452,12 +1429,9 @@ export default function Customer() {
                           }}
                         >
                           <IconCard className="w-4 h-4" />
-                          <span>{t.payNow}</span>
+                          <span>{t.payNow} (UPI / Card Gateway)</span>
                         </button>
                       )}
-                      <button className={`btn btn-primary ${data.onlinePayments ? 'col-span-1' : 'col-span-2'}`} disabled={busy} onClick={requestCashPay}>
-                        {t.payCash}
-                      </button>
                     </div>
                     <div className="grid grid-cols-2 gap-2 pt-1">
                       {!sess.billGenerated && <button className="btn btn-ghost" disabled={busy} onClick={() => act('/api/guest/request-bill', 'Bill requested ✓', { tip })}>{t.requestBill}</button>}

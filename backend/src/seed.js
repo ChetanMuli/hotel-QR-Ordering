@@ -137,6 +137,8 @@ export async function seed({ demo = true } = {}) {
       ['Bar & Beverages', 'बार आणि पेये', 'बार और पेय', 'BAR', [
         ['Sol Kadhi', 'सोलकढी', 'सोलकढ़ी', 80, 1, [], { img: '/dishes/chaas.svg' }],
         ['Kingfisher Premium', 'किंगफिशर बिअर', 'किंगफिशर बीयर', 240, 1, [['VARIANT', 'Pint (330ml)', -70], ['VARIANT', 'Bottle (650ml)', 0]], { best: true, img: '/dishes/beer.svg' }],
+        ['Blended Reserve Whisky', 'व्हिस्की', 'व्हिस्की', 340, 1, pegMl(210, 340, 480, 920), { img: '/dishes/whisky.svg' }],
+        ['Dark Spiced Rum', 'रम', 'रम', 240, 1, pegMl(150, 240, 340, 640), { img: '/dishes/rum.svg' }],
         ['Blue Lagoon Mocktail', 'ब्लू लगून', 'ब्लू लगून', 170, 1, [], { img: '/dishes/mojito.svg' }],
         ['Masala Peanut Chakna', 'मसाला शेंगदाणा', 'मसाला मूंगफली', 110, 1, [], { img: '/dishes/default-bar.svg' }],
       ]],
