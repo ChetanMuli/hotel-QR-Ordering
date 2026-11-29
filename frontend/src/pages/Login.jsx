@@ -59,15 +59,33 @@ export default function Login({ home }) {
   ];
 
   return (
-    <div className="min-h-screen w-full overflow-x-hidden flex items-start md:items-center justify-center p-3.5 sm:p-5 md:p-8 bg-soft relative">
+    <div className="min-h-screen w-full overflow-x-hidden flex items-start md:items-center justify-center p-3.5 sm:p-5 md:p-8 bg-gradient-to-br from-[#EEF5FF] via-[#F8FAFC] to-[#FFF6EE] relative">
+      {/* Crisp Corporate Hospitality Ambient Background */}
+      <div
+        className="pointer-events-none absolute -top-28 -left-24 w-96 h-96 rounded-full opacity-60 blur-3xl"
+        style={{ background: 'radial-gradient(circle, rgba(37,99,235,0.16) 0%, transparent 70%)' }}
+      />
+      <div
+        className="pointer-events-none absolute -bottom-24 -right-20 w-96 h-96 rounded-full opacity-60 blur-3xl"
+        style={{ background: 'radial-gradient(circle, rgba(249,115,22,0.16) 0%, transparent 70%)' }}
+      />
+      <svg className="pointer-events-none absolute inset-0 w-full h-full opacity-[0.04]" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <pattern id="loginGrid" width="32" height="32" patternUnits="userSpaceOnUse">
+            <path d="M 32 0 L 0 0 0 32" fill="none" stroke="#0F172A" strokeWidth="0.7" />
+          </pattern>
+        </defs>
+        <rect width="100%" height="100%" fill="url(#loginGrid)" />
+      </svg>
+
       <div className={`w-full min-w-0 ${showDemo ? 'max-w-5xl grid md:grid-cols-12 gap-4 sm:gap-6 items-start' : 'max-w-md'} relative z-10`}>
-        <form onSubmit={submit} className={`${showDemo ? 'md:col-span-5' : ''} min-w-0 card !p-4 sm:!p-6 shadow-card`}>
+        <form onSubmit={submit} className={`${showDemo ? 'md:col-span-5' : ''} min-w-0 card !p-5 sm:!p-6 bg-white/95 backdrop-blur-md border-slate-200/80 shadow-[0_18px_48px_rgba(15,23,42,0.08)]`}>
           <div className="text-center mb-5">
-            <div className="mx-auto w-14 h-14 rounded-2xl bg-gradient-to-br from-orange-500 to-orange-600 grid place-items-center text-white mb-3 shadow-sm">
+            <div className="mx-auto w-14 h-14 rounded-2xl bg-gradient-to-br from-orange-500 to-orange-600 grid place-items-center text-white mb-3 shadow-md shadow-orange-500/20">
               <IconUtensils className="w-7 h-7" />
             </div>
             <h1 className="font-heading text-xl font-bold text-ink">Hotel QR Ordering &amp; POS</h1>
-            <p className="text-xs text-slate-500 mt-1">Staff, Kitchen, Cashier &amp; SaaS Admin Portal</p>
+            <p className="text-xs text-slate-500 mt-1">Staff, Kitchen, Bar Counter, Cashier &amp; Admin</p>
           </div>
           <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-100 mb-4">
             {[['email', 'Email Sign In'], ['pin', 'Staff PIN']].map(([k, l]) => (
@@ -114,7 +132,7 @@ export default function Login({ home }) {
 
         {showDemo && (
           <div className="md:col-span-7 min-w-0 space-y-4">
-            <div className="card !p-4 sm:!p-5">
+            <div className="card !p-4 sm:!p-5 bg-white/95 backdrop-blur-md border-slate-200/80 shadow-[0_18px_48px_rgba(15,23,42,0.06)]">
               <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                 <div className="min-w-0">
                   <h2 className="font-heading font-semibold text-base text-ink">Quick Demo Workspace</h2>

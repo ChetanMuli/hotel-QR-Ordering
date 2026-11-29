@@ -5,7 +5,17 @@ import { migrate } from './migrate.js';
 import { newToken } from './utils.js';
 
 async function seedHotelData({ name, slug, gstin, address, brandColor = '#EA580C', planName = 'Pro', hasBar = true, upiId, ownerName, ownerEmail, pin = '1234', tables, menu }) {
-  if (await one('SELECT id FROM hotels WHERE slug=?', [slug])) return null;
+  const existing = await one('SELECT id, has_bar FROM hotels WHERE slug=?', [slug]);
+  const prefix = slug === 'demo-hotel' ? 'demo.local' : `${slug}.local`;
+  const pw = await bcrypt.hash('Demo@12345', 10);
+  const barPin = String(pin).replace(/./g, c => String((+c + 4) % 10));
+  if (existing) {
+    if ((hasBar || existing.has_bar) && !(await one("SELECT id FROM users WHERE hotel_id=? AND role='BAR'", [existing.id]))) {
+      await q('INSERT INTO users (hotel_id,name,email,password_hash,pin_hash,role) VALUES (?,?,?,?,?,?)',
+        [existing.id, `Bar Tender (${name.split(' ')[0]})`, `bar@${prefix}`, pw, await bcrypt.hash(barPin, 10), 'BAR']);
+    }
+    return null;
+  }
   const plan = await one('SELECT id FROM plans WHERE name=?', [planName]);
   const [h] = await pool.query(
     'INSERT INTO hotels (name,slug,gstin,address,brand_color,tax_percent,webhook_key,gateway_provider,has_bar,upi_id,upi_name,bank_account_name,bank_name,bank_account_number,bank_ifsc) VALUES (?,?,?,?,?,5,?,?,?,?,?,?,?,?,?)',
@@ -13,10 +23,8 @@ async function seedHotelData({ name, slug, gstin, address, brandColor = '#EA580C
   );
   const hid = h.insertId;
   await q('INSERT INTO subscriptions (hotel_id,plan_id,start_date,end_date) VALUES (?,?,CURDATE(),DATE_ADD(CURDATE(), INTERVAL 1 YEAR))', [hid, plan.id]);
-  const pw = await bcrypt.hash('Demo@12345', 10), pinH = await bcrypt.hash(pin, 10);
-  const barPin = String(pin).replace(/./g, c => String((+c + 4) % 10));
+  const pinH = await bcrypt.hash(pin, 10);
   const barPinH = await bcrypt.hash(barPin, 10);
-  const prefix = slug === 'demo-hotel' ? 'demo.local' : `${slug}.local`;
   await q('INSERT INTO users (hotel_id,name,email,password_hash,pin_hash,role) VALUES (?,?,?,?,?,?)', [hid, ownerName, ownerEmail, pw, null, 'OWNER']);
   const staffRoles = [['Manager', 'MANAGER'], ['Cashier', 'CASHIER'], ['Kitchen', 'KITCHEN'], ...(hasBar ? [['Bar Tender', 'BAR']] : []), ['Waiter', 'WAITER']];
   for (const [uname, role] of staffRoles) {

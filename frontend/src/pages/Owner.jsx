@@ -26,6 +26,7 @@ export default function Owner() {
   ];
   const [tab, setTab] = useState(tabs[0] || 'Reports');
   useEffect(() => { if (tabs.length && !tabs.includes(tab)) setTab(tabs[0]); }, [tabs.join(',')]);
+  useEffect(() => { window.scrollTo({ top: 0, left: 0, behavior: 'auto' }); }, [tab]);
 
   return (
     <div className="p-3 md:p-5">

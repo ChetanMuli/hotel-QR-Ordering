@@ -67,10 +67,11 @@ function StaffLayout() {
     if (user && accessToken) api('/api/auth/me').then(p => setSession({ ...p })).catch(() => {});
   }, [user?.id, accessToken]);
 
+  const canViewCalls = !!(user && accessToken && user.role !== 'SUPER_ADMIN' && (user.permissions?.floor_view || user.permissions?.billing_payments || user.permissions?.take_orders));
   const loadCalls = useCallback(() => {
-    if (!user || !accessToken || user.role === 'SUPER_ADMIN') return;
+    if (!canViewCalls) return;
     api('/api/staff/waiter-calls').then(setCalls).catch(() => {});
-  }, [user?.id, user?.role, accessToken]);
+  }, [canViewCalls]);
 
   useEffect(() => {
     loadCalls();
@@ -312,10 +313,21 @@ const Guard = ({ perm, roles, children }) => {
   return <Navigate to={HOME[u.role] || '/login'} replace />;
 };
 
+const ScrollToTop = () => {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+    document.documentElement.scrollTop = 0;
+    document.body.scrollTop = 0;
+  }, [pathname]);
+  return null;
+};
+
 export default function App() {
   const user = useAuth(s => s.user);
   return (
     <>
+      <ScrollToTop />
       <Toasts />
       <Routes>
         <Route path="/t/:slug/:token" element={<Customer />} />

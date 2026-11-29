@@ -85,6 +85,7 @@ export default function Kitchen({ fixedStation = null }) {
   }, [effectiveStation, view, historyQs]);
 
   useEffect(() => { load(); }, [load]);
+  useEffect(() => { window.scrollTo(0, 0); }, [view, fixedStation]);
   useEffect(() => { const id = setInterval(() => tick(x => x + 1), 30000); return () => clearInterval(id); }, []);
   useSocket({ token }, (ev) => {
     if (ev === 'order.created' && sound) beep(3);

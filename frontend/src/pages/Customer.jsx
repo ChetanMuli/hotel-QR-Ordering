@@ -105,6 +105,10 @@ export default function Customer() {
     return () => clearInterval(id);
   }, [tab]);
 
+  useEffect(() => {
+    window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+  }, [tab, orderSubTab, thanks]);
+
   const load = useCallback(async (isRetry = false) => {
     try {
       const d = await api(`/api/public/scan/${slug}/${token}`);
@@ -455,9 +459,15 @@ export default function Customer() {
 
   return (
     <div className={`min-h-screen w-full overflow-x-hidden bg-[#F4F6FA] max-w-xl md:max-w-3xl lg:max-w-5xl mx-auto flex flex-col relative ${cartCount > 0 && (tab === 'menu' || tab === 'home') ? 'pb-40 md:pb-32' : 'pb-24'}`}>
-      {/* HOME WELCOME TAB (Crisp Light Hospitality Theme + Single Explore Menu CTA) */}
+      {/* HOME WELCOME TAB (Refined Daylight Hospitality Light Theme + Single Explore Menu CTA) */}
       {tab === 'home' ? (
-        <div className="min-h-screen flex flex-col justify-between bg-gradient-to-b from-[#F8FAFC] via-[#EEF3FA] to-[#E5EDF8] text-ink relative overflow-hidden pb-24">
+        <div className="min-h-screen flex flex-col justify-between bg-gradient-to-br from-[#FFFBF5] via-[#F3F7FD] to-[#E9F1FC] text-ink relative overflow-hidden pb-24">
+          <div className="pointer-events-none absolute inset-x-0 top-0 h-64 bg-gradient-to-b from-orange-100/45 via-sky-50/40 to-transparent" />
+          <svg className="pointer-events-none absolute right-0 top-12 w-72 h-72 text-orange-500/[0.07]" viewBox="0 0 200 200" fill="none">
+            <circle cx="140" cy="60" r="85" stroke="currentColor" strokeWidth="1.5" />
+            <circle cx="140" cy="60" r="60" stroke="currentColor" strokeWidth="1.2" strokeDasharray="4 4" />
+            <circle cx="140" cy="60" r="35" stroke="currentColor" strokeWidth="1.2" />
+          </svg>
           {/* Soft Daylight Hospitality Ambient Glows & Architectural Dot Texture */}
           <div
             className="pointer-events-none absolute -top-24 -right-20 w-80 h-80 rounded-full opacity-45 blur-3xl"
