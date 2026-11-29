@@ -59,9 +59,9 @@ export default function Login({ home }) {
   ];
 
   return (
-    <div className="min-h-screen flex items-center justify-center p-4 md:p-8 bg-soft relative overflow-hidden">
-      <div className={`w-full ${showDemo ? 'max-w-5xl grid md:grid-cols-12 gap-6 items-start' : 'max-w-md'} relative z-10`}>
-        <form onSubmit={submit} className={`${showDemo ? 'md:col-span-5' : ''} card !p-6 shadow-card`}>
+    <div className="min-h-screen w-full overflow-x-hidden flex items-start md:items-center justify-center p-3.5 sm:p-5 md:p-8 bg-soft relative">
+      <div className={`w-full min-w-0 ${showDemo ? 'max-w-5xl grid md:grid-cols-12 gap-4 sm:gap-6 items-start' : 'max-w-md'} relative z-10`}>
+        <form onSubmit={submit} className={`${showDemo ? 'md:col-span-5' : ''} min-w-0 card !p-4 sm:!p-6 shadow-card`}>
           <div className="text-center mb-5">
             <div className="mx-auto w-14 h-14 rounded-2xl bg-gradient-to-br from-orange-500 to-orange-600 grid place-items-center text-white mb-3 shadow-sm">
               <IconUtensils className="w-7 h-7" />
@@ -113,18 +113,18 @@ export default function Login({ home }) {
         </form>
 
         {showDemo && (
-          <div className="md:col-span-7 space-y-4">
-            <div className="card !p-5">
-              <div className="flex items-center justify-between gap-2 mb-3">
-                <div>
+          <div className="md:col-span-7 min-w-0 space-y-4">
+            <div className="card !p-4 sm:!p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                <div className="min-w-0">
                   <h2 className="font-heading font-semibold text-base text-ink">Quick Demo Workspace</h2>
                   <p className="text-xs text-slate-500">Pick a restaurant below and launch any role in 1 click</p>
                 </div>
-                <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-orange-50 border border-orange-200 text-brand font-semibold">Live Demo</span>
+                <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-orange-50 border border-orange-200 text-brand font-semibold shrink-0">Live Demo</span>
               </div>
 
               {demo?.hotels?.length > 1 && (
-                <div className="flex gap-1.5 overflow-x-auto pb-2 mb-3">
+                <div className="flex flex-wrap gap-1.5 pb-2 mb-3">
                   {demo.hotels.map(h => (
                     <button
                       key={h.id}

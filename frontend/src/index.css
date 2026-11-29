@@ -4,6 +4,11 @@
 
 :root { --brand: #FB923C; }
 
+html, body {
+  overflow-x: hidden;
+  max-width: 100%;
+}
+
 body {
   -webkit-tap-highlight-color: transparent;
   background: #F7F8FA;

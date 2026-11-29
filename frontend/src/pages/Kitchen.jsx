@@ -143,11 +143,11 @@ export default function Kitchen({ fixedStation = null }) {
 
   return (
     <div className="p-3 md:p-5 text-ink min-h-screen space-y-4">
-      <div className="card flex flex-wrap items-center gap-2 !py-3">
-        <div className="mr-auto">
-          <h1 className="font-heading text-xl font-bold text-ink inline-flex items-center gap-2">
-            {isBar ? <IconWine className="w-5 h-5 text-purple-600" /> : <IconKitchen className="w-5 h-5 text-brand" />}
-            <span>{isBar ? 'Bar Counter KOT Display' : 'Kitchen KOT Display'}</span>
+      <div className="card flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2.5 !py-3">
+        <div className="sm:mr-auto min-w-0">
+          <h1 className="font-heading text-lg sm:text-xl font-bold text-ink inline-flex items-center gap-2">
+            {isBar ? <IconWine className="w-5 h-5 text-purple-600 shrink-0" /> : <IconKitchen className="w-5 h-5 text-brand shrink-0" />}
+            <span className="truncate">{isBar ? 'Bar Counter KOT Display' : 'Kitchen KOT Display'}</span>
           </h1>
           <div className="text-xs text-slate-500">
             {view === 'live'
@@ -156,7 +156,7 @@ export default function Kitchen({ fixedStation = null }) {
           </div>
         </div>
 
-        <div className="flex rounded-xl bg-slate-100 p-1">
+        <div className="grid grid-cols-2 sm:flex rounded-xl bg-slate-100 p-1">
           {[['live', 'Live KOT'], ['history', 'History & Reports']].map(([k, l]) => (
             <button key={k} onClick={() => setView(k)} className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition ${view === k ? 'bg-white text-ink shadow-sm' : 'text-slate-500'}`}>
               {l}
@@ -165,7 +165,7 @@ export default function Kitchen({ fixedStation = null }) {
         </div>
 
         {!lockedStation && (
-          <div className="flex gap-1.5">
+          <div className="flex flex-wrap gap-1.5">
             {(hotel?.has_bar ? ['', 'KITCHEN', 'BAR'] : ['', 'KITCHEN']).map(s => (
               <button key={s} onClick={() => setStation(s)} className={`btn !min-h-[38px] !py-1.5 !px-3 text-xs ${station === s ? 'btn-primary' : 'btn-ghost'}`}>
                 {s === 'BAR' ? 'Bar' : s === 'KITCHEN' ? 'Kitchen' : 'All Stations'}
@@ -174,13 +174,15 @@ export default function Kitchen({ fixedStation = null }) {
           </div>
         )}
 
-        <button className={`btn !min-h-[38px] !py-1.5 !px-3 text-xs ${sound ? 'btn-green' : 'btn-ghost'}`} onClick={() => { setSound(s => !s); beep(1); }}>
-          <IconBell className="w-3.5 h-3.5" />
-          <span>{sound ? 'Sound On' : 'Enable Sound'}</span>
-        </button>
-        {!isReadOnly && (
-          <button className="btn btn-ghost !min-h-[38px] !py-1.5 !px-3 text-xs" onClick={openStock}>Out of Stock</button>
-        )}
+        <div className="grid grid-cols-2 sm:flex gap-2">
+          <button className={`btn !min-h-[38px] !py-1.5 !px-3 text-xs ${sound ? 'btn-green' : 'btn-ghost'}`} onClick={() => { setSound(s => !s); beep(1); }}>
+            <IconBell className="w-3.5 h-3.5" />
+            <span>{sound ? 'Sound On' : 'Enable Sound'}</span>
+          </button>
+          {!isReadOnly && (
+            <button className="btn btn-ghost !min-h-[38px] !py-1.5 !px-3 text-xs" onClick={openStock}>Out of Stock</button>
+          )}
+        </div>
       </div>
 
       {isReadOnly && (

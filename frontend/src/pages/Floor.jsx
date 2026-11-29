@@ -468,7 +468,7 @@ export function TableDrawer({ tableId, onClose }) {
       ) : (
         <div className="grid md:grid-cols-2 gap-4 items-start">
           {/* LEFT COLUMN: Orders & Timeline */}
-          <div className="space-y-3">
+          <div className="space-y-3 min-w-0">
             <div className="rounded-2xl border border-slate-200 bg-white p-3.5 space-y-3">
               <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
                 <h4 className="font-heading font-semibold text-sm text-ink">Orders ({d.orders.length})</h4>
@@ -539,7 +539,7 @@ export function TableDrawer({ tableId, onClose }) {
           </div>
 
           {/* RIGHT COLUMN: Billing, Payment & Table Controls */}
-          <div className="space-y-3">
+          <div className="space-y-3 min-w-0">
             {canBill && (!bill ? (
               <div className="rounded-2xl border border-slate-200 bg-white p-3.5 space-y-3">
                 <h4 className="font-heading font-semibold text-sm text-ink pb-2 border-b border-slate-100">Running Bill Estimate</h4>

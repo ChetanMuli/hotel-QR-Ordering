@@ -454,34 +454,37 @@ export default function Customer() {
   const totalMenuCount = (data?.menu || []).reduce((a, c) => a + c.items.filter(i => i.is_available).length, 0);
 
   return (
-    <div className={`min-h-screen bg-[#F4F6FA] max-w-xl md:max-w-3xl lg:max-w-5xl mx-auto flex flex-col relative ${cartCount > 0 && (tab === 'menu' || tab === 'home') ? 'pb-44 md:pb-32' : 'pb-24'}`}>
-      {/* HOME WELCOME TAB (Clean Hospitality Backdrop + Single Explore Menu CTA) */}
+    <div className={`min-h-screen w-full overflow-x-hidden bg-[#F4F6FA] max-w-xl md:max-w-3xl lg:max-w-5xl mx-auto flex flex-col relative ${cartCount > 0 && (tab === 'menu' || tab === 'home') ? 'pb-40 md:pb-32' : 'pb-24'}`}>
+      {/* HOME WELCOME TAB (Crisp Light Hospitality Theme + Single Explore Menu CTA) */}
       {tab === 'home' ? (
-        <div className="min-h-screen flex flex-col justify-between bg-gradient-to-br from-[#0F172A] via-[#162033] to-[#0B1120] text-white relative overflow-hidden pb-28">
-          {/* Subtle Architectural Backdrop Glow & Rings */}
+        <div className="min-h-screen flex flex-col justify-between bg-gradient-to-b from-[#F8FAFC] via-[#EEF3FA] to-[#E5EDF8] text-ink relative overflow-hidden pb-24">
+          {/* Soft Daylight Hospitality Ambient Glows & Architectural Dot Texture */}
           <div
-            className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 w-[460px] h-[460px] rounded-full opacity-25 blur-3xl"
-            style={{ background: 'radial-gradient(circle, var(--brand) 0%, transparent 70%)' }}
+            className="pointer-events-none absolute -top-24 -right-20 w-80 h-80 rounded-full opacity-45 blur-3xl"
+            style={{ background: 'radial-gradient(circle, rgba(249,115,22,0.18) 0%, transparent 72%)' }}
+          />
+          <div
+            className="pointer-events-none absolute top-40 -left-24 w-80 h-80 rounded-full opacity-55 blur-3xl"
+            style={{ background: 'radial-gradient(circle, rgba(59,130,246,0.14) 0%, transparent 72%)' }}
           />
           <svg className="pointer-events-none absolute inset-0 w-full h-full opacity-[0.045]" xmlns="http://www.w3.org/2000/svg">
             <defs>
-              <pattern id="homeGrid" width="36" height="36" patternUnits="userSpaceOnUse">
-                <path d="M 36 0 L 0 0 0 36" fill="none" stroke="white" strokeWidth="0.8" />
+              <pattern id="homeLightDots" width="24" height="24" patternUnits="userSpaceOnUse">
+                <circle cx="2" cy="2" r="1.1" fill="#0F172A" />
               </pattern>
             </defs>
-            <rect width="100%" height="100%" fill="url(#homeGrid)" />
+            <rect width="100%" height="100%" fill="url(#homeLightDots)" />
           </svg>
 
           {/* Top Table Status & Language Selector */}
-          <div className="relative z-10 px-4 md:px-6 pt-4 flex items-center justify-between gap-2">
-            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/10 border border-white/15 backdrop-blur-md text-xs font-semibold text-white">
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-              <span>{t.table} {data.table.number}</span>
-              {data.table.floor && <span className="text-slate-300 font-normal">· {data.table.floor}</span>}
+          <div className="relative z-10 px-4 sm:px-6 pt-4 flex items-center justify-between gap-2">
+            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white border border-slate-200/90 shadow-sm text-xs font-semibold text-ink max-w-[70%] truncate">
+              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
+              <span className="truncate">{t.table} {data.table.number}{data.table.floor ? ` · ${data.table.floor}` : ''}</span>
             </div>
             {data.hotel.multiLanguage && (
               <select
-                className="text-xs border border-white/20 rounded-full px-3 py-1.5 bg-white/10 text-white backdrop-blur-md font-semibold [&>option]:text-ink"
+                className="text-xs border border-slate-200 rounded-full px-3 py-1.5 bg-white text-ink font-semibold shadow-sm shrink-0"
                 value={lang}
                 onChange={e => { setLang(e.target.value); localStorage.setItem('lang', e.target.value); }}
               >
@@ -492,26 +495,26 @@ export default function Customer() {
             )}
           </div>
 
-          {/* Centered Hospitality Welcome Card (ONLY Explore Menu Button) */}
-          <div className="relative z-10 px-4 md:px-6 my-auto py-8">
-            <div className="max-w-md mx-auto rounded-[28px] bg-white text-ink border border-white/80 shadow-[0_24px_64px_rgba(2,6,23,0.45)] overflow-hidden">
+          {/* Centered Elevated Light Welcome Card (ONLY Explore Menu Button) */}
+          <div className="relative z-10 px-4 sm:px-6 my-auto py-6">
+            <div className="max-w-md mx-auto rounded-[28px] bg-white border border-slate-200/80 shadow-[0_18px_48px_rgba(15,23,42,0.08)] overflow-hidden">
               <div className="h-1.5 bg-gradient-to-r from-brand via-orange-400 to-amber-400" />
-              <div className="p-7 md:p-9 text-center space-y-5">
+              <div className="p-6 sm:p-8 text-center space-y-5">
                 {data.hotel.logoUrl ? (
-                  <img src={data.hotel.logoUrl} alt="" className="w-20 h-20 rounded-2xl object-cover mx-auto border border-slate-200 shadow-md bg-white" />
+                  <img src={data.hotel.logoUrl} alt="" className="w-20 h-20 rounded-2xl object-cover mx-auto border border-slate-200 shadow-sm bg-white" />
                 ) : (
-                  <div className="w-20 h-20 rounded-2xl mx-auto bg-gradient-to-br from-brand to-orange-600 text-white grid place-items-center shadow-lg shadow-orange-500/25">
-                    <IconUtensils className="w-9 h-9 text-white" />
+                  <div className="w-20 h-20 rounded-2xl mx-auto bg-gradient-to-br from-orange-50 to-amber-50 border border-orange-200/80 text-brand grid place-items-center shadow-sm">
+                    <IconUtensils className="w-9 h-9 text-brand" />
                   </div>
                 )}
 
                 <div className="space-y-1.5">
                   <div className="text-[11px] font-bold uppercase tracking-[0.2em] text-brand">Welcome to</div>
-                  <h1 className="font-heading text-2xl md:text-[26px] font-bold text-ink leading-tight">{data.hotel.name}</h1>
+                  <h1 className="font-heading text-xl sm:text-2xl font-bold text-ink leading-tight">{data.hotel.name}</h1>
                   {data.hotel.address && <p className="text-xs text-slate-500">{data.hotel.address}</p>}
                 </div>
 
-                <div className="inline-flex flex-wrap items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-full bg-slate-100 border border-slate-200/80 text-xs font-semibold text-slate-700">
+                <div className="inline-flex flex-wrap items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-full bg-slate-50 border border-slate-200/80 text-xs font-semibold text-slate-700">
                   <span>{t.table} {data.table.number}</span>
                   {data.table.floor && <span>· {data.table.floor}</span>}
                   {data.table.area && <span>· {data.table.area}</span>}
@@ -526,7 +529,7 @@ export default function Customer() {
                 <button
                   type="button"
                   onClick={() => { setCat(null); setVf('all'); setTab('menu'); }}
-                  className="btn btn-primary w-full !py-4 !rounded-2xl shadow-lg shadow-orange-500/25 text-base font-heading font-semibold"
+                  className="btn btn-primary w-full !py-3.5 !rounded-2xl shadow-md shadow-orange-500/20 text-sm sm:text-base font-heading font-semibold"
                 >
                   <IconUtensils className="w-4 h-4" />
                   <span>Explore Menu ({totalMenuCount}) →</span>
@@ -535,9 +538,9 @@ export default function Customer() {
             </div>
           </div>
 
-          <div className="relative z-10 text-[11px] text-slate-300/80 flex items-center justify-center gap-1.5 pb-2">
-            <img src="/kairoedge-logo.jpg" alt="" className="w-4 h-4 rounded-full object-cover border border-white/25" />
-            <span>Powered by <b className="text-white">KairoEdge Technologies Pvt Ltd</b></span>
+          <div className="relative z-10 text-[11px] text-slate-500 flex items-center justify-center gap-1.5 pb-1">
+            <img src="/kairoedge-logo.jpg" alt="" className="w-4 h-4 rounded-full object-cover border border-slate-300" />
+            <span>Powered by <b className="text-slate-700">KairoEdge Technologies Pvt Ltd</b></span>
           </div>
         </div>
       ) : (
@@ -821,23 +824,23 @@ export default function Customer() {
                             const isBarMl = variants.some(v => /\d+\s*ml/i.test(v.name));
                             const fallbackImg = c.station === 'BAR' ? '/dishes/default-bar.svg' : '/dishes/default-food.svg';
                             return (
-                              <div key={i.id} className={`py-3.5 md:p-3.5 md:rounded-2xl md:border md:border-slate-200/80 md:bg-slate-50/40 flex items-center justify-between gap-3 ${!i.is_available ? 'opacity-50' : ''}`}>
+                              <div key={i.id} className={`py-3.5 md:p-3.5 md:rounded-2xl md:border md:border-slate-200/80 md:bg-slate-50/40 flex items-center justify-between gap-2.5 sm:gap-3 ${!i.is_available ? 'opacity-50' : ''}`}>
                                 <div className="flex-1 min-w-0 space-y-1.5">
                                   <div className="flex items-center gap-1.5 flex-wrap">
                                     <VegDot veg={i.is_veg} />
                                     {!!i.is_bestseller && <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200">★ Bestseller</span>}
                                     {i.spice_level && <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-red-50 text-red-600">{i.spice_level}</span>}
                                   </div>
-                                  <div className="font-medium text-[15px] text-ink leading-snug">{name(i)}</div>
+                                  <div className="font-medium text-sm sm:text-[15px] text-ink leading-snug">{name(i)}</div>
                                   {isBarMl ? (
-                                    <div className="flex flex-wrap gap-1.5 pt-0.5">
+                                    <div className="grid grid-cols-2 gap-1.5 pt-0.5">
                                       {variants.map(v => (
                                         <button
                                           key={v.id}
                                           type="button"
                                           disabled={!i.is_available || !data.orderingEnabled || sess?.locked}
                                           onClick={() => setPick({ item: i, variantId: v.id })}
-                                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-slate-50 hover:bg-purple-50 border border-slate-200 hover:border-purple-300 text-[11px] font-medium text-ink transition disabled:opacity-50"
+                                          className="flex items-center justify-between gap-1 px-2 py-1 rounded-lg bg-slate-50 hover:bg-purple-50 border border-slate-200 hover:border-purple-300 text-[11px] font-medium text-ink transition disabled:opacity-50"
                                         >
                                           <span className="text-slate-500">{v.name}</span>
                                           <span className="font-bold text-ink">₹{Math.round(i.price + v.price_delta)}</span>
@@ -860,11 +863,11 @@ export default function Customer() {
                                       src={i.image_url}
                                       alt=""
                                       onError={e => { if (e.currentTarget.dataset.fb) return; e.currentTarget.dataset.fb = '1'; e.currentTarget.src = fallbackImg; }}
-                                      className="w-24 h-24 rounded-2xl object-cover bg-[#FFF7ED] border border-orange-100/70"
+                                      className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl object-cover bg-[#FFF7ED] border border-orange-100/70"
                                     />
                                   ) : (
-                                    <div className="w-24 h-24 rounded-2xl bg-[#FFF7ED] border border-orange-100 grid place-items-center text-brand">
-                                      <CatIcon cat={c} className="w-9 h-9 text-brand/70" />
+                                    <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl bg-[#FFF7ED] border border-orange-100 grid place-items-center text-brand">
+                                      <CatIcon cat={c} className="w-8 h-8 sm:w-9 sm:h-9 text-brand/70" />
                                     </div>
                                   )}
                                   {!i.is_available ? (
@@ -1131,27 +1134,32 @@ export default function Customer() {
                     </div>
                     <div className="divide-y divide-slate-100">
                       {cart.map(c => (
-                        <div key={c.key} className="py-3.5 flex items-center justify-between gap-2.5">
+                        <div key={c.key} className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                           <div className="flex-1 min-w-0 space-y-0.5">
-                            <div className="flex items-center gap-2">
-                              <VegDot veg={c.item.is_veg} />
-                              <span className="font-medium text-sm text-ink truncate">{name(c.item)}</span>
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="flex items-center gap-2 min-w-0">
+                                <VegDot veg={c.item.is_veg} />
+                                <span className="font-medium text-sm text-ink truncate">{name(c.item)}</span>
+                              </div>
+                              <span className="sm:hidden font-semibold text-sm text-ink tabular-nums shrink-0">{money(c.qty * c.unit)}</span>
                             </div>
                             {c.opts.length > 0 && <div className="text-xs text-slate-500 pl-6">{c.opts.map(o => o.name).join(', ')}</div>}
                             {c.notes && <div className="text-xs text-amber-700 pl-6">“{c.notes}”</div>}
-                            {c.item.options?.length > 0 && (
-                              <button type="button" onClick={() => setPick(c.item)} className="text-[11px] font-semibold text-brand pl-6 hover:underline">
-                                + Add another size / customize
+                          </div>
+                          <div className="flex items-center justify-between sm:justify-end gap-3 pl-6 sm:pl-0">
+                            {c.item.options?.length > 0 ? (
+                              <button type="button" onClick={() => setPick(c.item)} className="sm:hidden text-[11px] font-semibold text-brand hover:underline">
+                                + Customize
                               </button>
-                            )}
+                            ) : <span className="sm:hidden" />}
+                            {/* Crisp Swiggy/Zomato White & Emerald Stepper Pill */}
+                            <div className="inline-flex items-center rounded-xl bg-white border border-slate-300 shadow-sm h-9 overflow-hidden shrink-0">
+                              <button type="button" className="w-8 h-full font-bold text-base text-emerald-600 hover:bg-emerald-50 grid place-items-center" onClick={() => setCart(x => x.map(y => y.key === c.key ? { ...y, qty: y.qty - 1 } : y).filter(y => y.qty > 0))}>−</button>
+                              <span className="w-7 text-center text-sm font-bold text-ink tabular-nums">{c.qty}</span>
+                              <button type="button" className="w-8 h-full font-bold text-base text-emerald-600 hover:bg-emerald-50 grid place-items-center" onClick={() => setCart(x => x.map(y => y.key === c.key ? { ...y, qty: y.qty + 1 } : y))}>+</button>
+                            </div>
+                            <div className="hidden sm:block w-16 text-right font-semibold text-sm text-ink tabular-nums shrink-0">{money(c.qty * c.unit)}</div>
                           </div>
-                          {/* Crisp Swiggy/Zomato White & Emerald Stepper Pill */}
-                          <div className="inline-flex items-center rounded-xl bg-white border border-slate-300 shadow-sm h-9 overflow-hidden shrink-0">
-                            <button type="button" className="w-8 h-full font-bold text-base text-emerald-600 hover:bg-emerald-50 grid place-items-center" onClick={() => setCart(x => x.map(y => y.key === c.key ? { ...y, qty: y.qty - 1 } : y).filter(y => y.qty > 0))}>−</button>
-                            <span className="w-7 text-center text-sm font-bold text-ink tabular-nums">{c.qty}</span>
-                            <button type="button" className="w-8 h-full font-bold text-base text-emerald-600 hover:bg-emerald-50 grid place-items-center" onClick={() => setCart(x => x.map(y => y.key === c.key ? { ...y, qty: y.qty + 1 } : y))}>+</button>
-                          </div>
-                          <div className="w-16 text-right font-semibold text-sm text-ink tabular-nums shrink-0">{money(c.qty * c.unit)}</div>
                         </div>
                       ))}
                     </div>
@@ -1358,13 +1366,13 @@ export default function Customer() {
                         </div>
                       )}
 
-                      <div className="grid grid-cols-3 gap-2">
-                        <a href={`phonepe://pay?${liveUpiParams}`} className="btn !min-h-[42px] text-xs font-semibold text-white bg-[#5f259f] hover:opacity-95 text-center">PhonePe</a>
-                        <a href={`tez://upi/pay?${liveUpiParams}`} className="btn !min-h-[42px] text-xs font-semibold text-white bg-[#1a73e8] hover:opacity-95 text-center">Google Pay</a>
-                        <a href={upiPayUri} className="btn !min-h-[42px] text-xs font-semibold text-white bg-emerald-600 hover:opacity-95 text-center">Paytm / UPI</a>
+                      <div className="grid grid-cols-3 gap-1.5 sm:gap-2">
+                        <a href={`phonepe://pay?${liveUpiParams}`} className="btn !min-h-[42px] !px-1.5 text-[11px] sm:text-xs font-semibold text-white bg-[#5f259f] hover:opacity-95 text-center truncate">PhonePe</a>
+                        <a href={`tez://upi/pay?${liveUpiParams}`} className="btn !min-h-[42px] !px-1.5 text-[11px] sm:text-xs font-semibold text-white bg-[#1a73e8] hover:opacity-95 text-center truncate">Google Pay</a>
+                        <a href={upiPayUri} className="btn !min-h-[42px] !px-1.5 text-[11px] sm:text-xs font-semibold text-white bg-emerald-600 hover:opacity-95 text-center truncate">Paytm / UPI</a>
                       </div>
 
-                      <div className="flex gap-2 items-center pt-1 border-t border-emerald-100">
+                      <div className="flex flex-col sm:flex-row gap-2 items-stretch sm:items-center pt-1 border-t border-emerald-100">
                         <input
                           className="input !min-h-[38px] text-xs flex-1 !bg-white"
                           placeholder="Enter UTR / Last 4 digits (optional)"
@@ -1451,7 +1459,7 @@ export default function Customer() {
 
       {/* FLOATING CART BAR (clean clearance above fixed bottom bar, zero overlap) */}
       {(tab === 'menu' || tab === 'home') && cartCount > 0 && (
-        <div className="fixed bottom-[90px] left-3 right-3 max-w-[548px] md:max-w-md md:left-auto md:right-6 md:bottom-24 mx-auto z-40">
+        <div className="fixed bottom-[76px] sm:bottom-[86px] left-3 right-3 max-w-[548px] md:max-w-md md:left-auto md:right-6 md:bottom-24 mx-auto z-40">
           <button
             type="button"
             onClick={() => setTab('cart')}

@@ -161,7 +161,7 @@ function StaffLayout() {
   );
 
   return (
-    <div className="min-h-screen flex flex-col lg:flex-row bg-soft text-ink" style={{ '--brand': brandHex }}>
+    <div className="min-h-screen w-full overflow-x-hidden flex flex-col lg:flex-row bg-soft text-ink" style={{ '--brand': brandHex }}>
       {/* Mobile & Tablet Top Header Bar */}
       <header className="lg:hidden sticky top-0 z-30 bg-white border-b border-slate-200 px-3.5 md:px-5 py-2.5 flex items-center justify-between gap-2 print:hidden">
         <div className="flex items-center gap-2.5 min-w-0">
@@ -257,25 +257,25 @@ function StaffLayout() {
       </main>
 
       {/* Mobile & Tablet Fixed Bottom Quick Nav */}
-      <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-30 bg-white border-t border-slate-200 grid grid-cols-4 px-1.5 md:px-6 py-2.5 pb-[calc(0.6rem+env(safe-area-inset-bottom))] shadow-[0_-2px_10px_rgba(15,23,42,0.04)] print:hidden">
+      <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-30 bg-white border-t border-slate-200 grid grid-cols-4 px-1 md:px-6 py-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] shadow-[0_-2px_10px_rgba(15,23,42,0.04)] print:hidden">
         {mobileQuickLinks.map(([to, short, Icon]) => (
           <NavLink
             key={to}
             to={to}
             end={to === '/super'}
-            className={({ isActive }) => `flex flex-col items-center justify-center gap-1 py-0.5 text-xs transition ${isActive ? 'text-brand font-semibold' : 'text-slate-500 font-medium'}`}
+            className={({ isActive }) => `min-w-0 flex flex-col items-center justify-center gap-1 py-0.5 px-1 text-[11px] transition ${isActive ? 'text-brand font-semibold' : 'text-slate-500 font-medium'}`}
           >
-            <Icon className="w-5 h-5" />
+            <Icon className="w-5 h-5 shrink-0" />
             <span className="truncate max-w-full">{short}</span>
           </NavLink>
         ))}
         <button
           type="button"
           onClick={() => setMobileNavOpen(true)}
-          className="flex flex-col items-center justify-center gap-1 py-0.5 text-xs text-slate-500 font-medium"
+          className="min-w-0 flex flex-col items-center justify-center gap-1 py-0.5 px-1 text-[11px] text-slate-500 font-medium"
         >
-          <IconMenu className="w-5 h-5" />
-          <span>More</span>
+          <IconMenu className="w-5 h-5 shrink-0" />
+          <span className="truncate max-w-full">More</span>
         </button>
       </nav>
 
